@@ -222,7 +222,7 @@
 
   function switchTree(t) {
     st.tree = t; st.sel = null; $('#card').hidden = true; $('#tip').hidden = true;
-    document.querySelectorAll('[data-tree]').forEach(b => b.classList.toggle('on', b.dataset.tree === t));
+    document.querySelectorAll('.seg [data-tree]').forEach(b => b.classList.toggle('on', b.dataset.tree === t));
     document.body.dataset.tree = t;
     st.view.ascOpen = false; st.view.preview = null; st.view.selected = null;
     st.view.setModel(model());
@@ -238,7 +238,7 @@
   }
 
   function bindUI() {
-    document.querySelectorAll('[data-tree]').forEach(b => { b.onclick = () => switchTree(b.dataset.tree); });
+    document.querySelectorAll('.seg [data-tree]').forEach(b => { b.onclick = () => switchTree(b.dataset.tree); });
     $('#buildBtn').onclick = () => { const p = $('#panel'); p.hidden = !p.hidden; $('#buildBtn').classList.toggle('on', !p.hidden); };
     $('#panelClose').onclick = () => { $('#panel').hidden = true; $('#buildBtn').classList.remove('on'); };
     $('#ascBtn').onclick = () => { st.view.ascOpen = !st.view.ascOpen; st.view.fit(); st.sel = null; card(); points(); };
