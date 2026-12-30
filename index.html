@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en" data-v="?v=f515d202">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b0907">
+<title>PoE2 Build Calc</title>
+<link rel="stylesheet" href="app.css?v=988e76fc">
+</head>
+<body data-tree="passive">
+<header class="bar">
+  <div class="seg" role="tablist" aria-label="Tree">
+    <button data-tree="passive" class="on">Passives</button><button data-tree="atlas">Atlas</button>
+  </div>
+  <div id="pts" class="pts" aria-live="polite"></div>
+  <button id="buildBtn" class="btn">Build</button>
+</header>
+<main id="stage">
+  <canvas id="tree" aria-label="Passive tree"></canvas>
+  <div class="float">
+    <button id="ascBtn" class="btn" hidden>Open ascendancy</button>
+    <button id="fitBtn" class="btn" aria-label="Show whole tree">Show all</button>
+  </div>
+</main>
+<aside id="panel" hidden>
+  <div class="phead"><b>Build</b><button id="panelClose" class="btn" aria-label="Close">Close</button></div>
+  <div id="panelBody"></div>
+</aside>
+<section id="card" hidden>
+  <button class="x btn" aria-label="Close">Close</button>
+  <div class="body tipbox"></div>
+  <button class="go btn wide"></button>
+</section>
+<div id="tip" class="tipbox" hidden></div>
+<div id="toast" hidden></div>
+<script src="js/tree.js?v=72de0fc6"></script>
+<script src="js/view.js?v=c145137c"></script>
+<script src="js/app.js?v=ccefd745"></script>
+<script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "b5abb0125b524ee8a96efbe9899114a4"}'></script>
+</body>
+</html>

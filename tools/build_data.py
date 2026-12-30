@@ -1,0 +1,421 @@
+"""Build the app's runtime data + art from the PoE2 extract (never ships the extract itself: G-extract-not-in-app).
+
+    python tools/build_data.py [--force]
+
+Reads  ../_poe2_extract (psg tree graphs, PassiveSkills + art tables, stat descriptions, UI sprites, 2D art).
+Writes data/passive.json, data/atlas.json, assets/tree/*.webp, data/provenance.json, then stamps ?v= (stamp_cache.py).
+
+Ground truth (SPEC.md section 3):
+- node position = group xy + orbit radius at angle 2*pi*orbitIndex/skillsPerOrbit[orbit], 0 = up, clockwise.
+  Orbit radii from the client: float[9] at PathOfExileSteam.exe file offset 0x3b6c020 (82,164,334,488,657,839,250,1076,
+  1320), directly before the skillsPerOrbit int[10] at 0x3b6c048 that matches the psg header. Checked here: every
+  curved link's chord fits its orbit's diameter.
+- frames per node kind: PassiveSkillTreeUIArt row (tree / ascendancy UIArt) -> PassiveSkillTreeNodeFrameArt
+  Normal / CanAllocate / Active; PassiveSkills.NodeFrameArt overrides.
+- ascendancy hub placement: Ascendancy.TreeRegionVector / TreeRegionAngle (polar, 0 = up, clockwise).
+"""
+import json
+import math
+import os
+import re
+import subprocess
+import sys
+
+from PIL import Image
+
+APP = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+WS = os.path.dirname(APP)
+EX = os.path.join(WS, '_poe2_extract')
+sys.path.insert(0, os.path.join(WS, 'tools', 'app'))
+from assets import Shipper  # noqa: E402
+
+RAW = os.path.join(EX, 'assets', 'raw')
+ORBIT_RADII = [0, 82, 164, 334, 488, 657, 839, 250, 1076, 1320]
+EXE_RADII_OFFSET = 0x3b6c020
+SPECIAL_ARC = 2147483647
+FORCE = '--force' in sys.argv
+
+
+def table(name):
+    with open(os.path.join(EX, 'data', 'tables', name + '.json'), encoding='utf-8') as f:
+        d = json.load(f)
+    return d['rows'] if isinstance(d, dict) else d
+
+
+def check_exe_constants(spo):
+    exe = os.path.join(EX, 'code', 'PathOfExileSteam.exe')
+    if not os.path.exists(exe):
+        return
+    import struct
+    with open(exe, 'rb') as f:
+        f.seek(EXE_RADII_OFFSET)
+        b = f.read(80)
+    radii = struct.unpack('<9f', b[:36])
+    counts = struct.unpack('<10i', b[40:80])
+    assert [int(r) for r in radii] == ORBIT_RADII[1:], radii
+    assert list(counts) == spo, counts
+
+
+# ---------------------------------------------------------------- stat text
+class StatText:
+    """passive / atlas stat lines from the decoded stat descriptions (reuses the extract's renderer logic)."""
+
+    @staticmethod
+    def clean(t):
+        t = re.sub(r'\[([^\]|]+)\|([^\]]+)\]', r'\2', t or '')
+        return re.sub(r'\[([^\]]+)\]', r'\1', t)
+
+    def __init__(self, files):
+        sys.path.insert(0, os.path.join(EX, 'sourcemap'))
+        import statdesc
+        self.sd = statdesc
+        self.by_stat = {}
+        for fn in files:
+            with open(os.path.join(EX, 'data', 'statdesc', fn), encoding='utf-8') as f:
+                for d in json.load(f)['descriptions']:
+                    for s in d['stats']:
+                        self.by_stat.setdefault(s, d)
+
+    def lines(self, stats):
+        r = self.sd.Renderer.__new__(self.sd.Renderer)
+        r.by_stat = self.by_stat
+        out = []
+        for line in r.mod_lines([(s, v, v) for s, v in stats]):
+            out.extend(x.strip() for x in line.split(' / ') if x.strip())
+        return out
+
+
+# ---------------------------------------------------------------- sprites
+SPRITES = None
+
+
+def sprite(key, k4=True):
+    """UI sprite key ('Art/2DArt/UIImages/...') -> (dds path, box); the 4K variant when present."""
+    global SPRITES
+    if SPRITES is None:
+        with open(os.path.join(EX, 'data', 'ui_sprites.json'), encoding='utf-8') as f:
+            SPRITES = {k.lower(): v for k, v in json.load(f).items()}
+    k = key.lower()
+    if k4:
+        parts = k.rsplit('/', 1)
+        for cand in (parts[0] + '/4k/' + parts[1],):
+            if cand in SPRITES:
+                k = cand
+                break
+    s = SPRITES.get(k)
+    if not s:
+        raise KeyError('sprite missing: ' + key)
+    return os.path.join(RAW, s['dds'].lower().replace('/', os.sep)), (s['x1'], s['y1'], s['x2'], s['y2'])
+
+
+def art2d(path, k4=True):
+    """'Art/2DArt/SkillIcons/passives/x.dds' -> raw dds path (4k variant when present)."""
+    p = path.lower()
+    if k4:
+        d, f = p.rsplit('/', 1)
+        q = os.path.join(RAW, (d + '/4k/' + f).replace('/', os.sep))
+        if os.path.exists(q):
+            return q
+    q = os.path.join(RAW, p.replace('/', os.sep))
+    if not os.path.exists(q):
+        raise FileNotFoundError(path)
+    return q
+
+
+def circle_mask(im):
+    """icons sit in round frames: anti-aliased circular alpha (4x supersampled mask, no filtering of the art)"""
+    from PIL import ImageDraw
+    w, h = im.size
+    m = Image.new('L', (w * 4, h * 4), 0)
+    ImageDraw.Draw(m).ellipse((0, 0, w * 4 - 1, h * 4 - 1), fill=255)
+    m = m.resize((w, h), Image.LANCZOS)
+    a = im.getchannel('A')
+    from PIL import ImageChops
+    im.putalpha(ImageChops.multiply(a, m))
+    return im
+
+
+# ---------------------------------------------------------------- tree build
+def node_positions(psg):
+    spo = psg['skillsPerOrbit']
+    pos, info = {}, {}
+    for gi, g in enumerate(psg['groups']):
+        for n in g['nodes']:
+            a = 2 * math.pi * n['orbitIndex'] / spo[n['orbit']]
+            r = ORBIT_RADII[n['orbit']]
+            pos[n['id']] = (g['x'] + r * math.sin(a), g['y'] - r * math.cos(a))
+            info[n['id']] = (n, gi)
+    return pos, info
+
+
+def arc_sign_check(psg, pos, info):
+    """curved links: the arc centre is on the side given by the sign; derive which side from same-orbit links."""
+    votes = {1: 0, -1: 0}
+    for nid, (n, gi) in info.items():
+        g = psg['groups'][gi]
+        for t, arc in n['connections']:
+            if arc in (0, SPECIAL_ARC) or t not in info:
+                continue
+            tn, tg = info[t]
+            if tg != gi or tn['orbit'] != n['orbit'] or abs(arc) != n['orbit']:
+                continue
+            (ax, ay), (bx, by) = pos[nid], pos[t]
+            # cross of (b - a) x (centre - a): > 0 = centre to the left of a->b
+            c = (bx - ax) * (g['y'] - ay) - (by - ay) * (g['x'] - ax)
+            votes[1 if (c > 0) == (arc > 0) else -1] += 1
+    return votes
+
+
+def build_tree(kind, psg, P, stat_text, sh, icons, frames_needed):
+    pos, info = node_positions(psg)
+    byId = {r['Id']: r for r in P}
+    A = table('Ascendancy')
+    C = table('Characters')
+    UI = table('PassiveSkillTreeUIArt')
+    FR = table('PassiveSkillTreeNodeFrameArt')
+    S = table('Stats')
+    nodes, edges = {}, []
+    roots = set(psg['roots'])
+    clean = StatText.clean
+    quest = {}
+    for q in table('PassiveSkillQuestStaticRewards'):
+        quest.setdefault(q['PassiveSkill1'], []).append(q)
+
+    def frame_set(row):
+        if row is None:
+            return None
+        fr = FR[row]
+        key = fr['Id']
+        frames_needed[key] = (fr['Normal'], fr['CanAllocate'], fr['Active'])
+        return key
+
+    for nid, (n, gi) in info.items():
+        r = byId.get(n['passive'])
+        if r is None:
+            raise KeyError(f'{kind}: node {nid} passive {n["passive"]} not in PassiveSkills')
+        name = clean(r['Name'])
+        asc = r['Ascendancy']
+        hidden = 'DNT' in name or 'DNT' in r['FlavourText'] or (asc is not None and (A[asc]['Disabled'] or 'DNT' in A[asc]['Name']))
+        if hidden:
+            continue
+        ui = UI[A[asc]['UIArt']] if asc is not None else UI[0 if kind == 'passive' else 4]
+        if nid in roots:
+            k = 'root'
+        elif r['IsAscendancyStartingNode']:
+            k = 'ascStart'
+        elif r['IsJustIcon']:
+            k = 'icon'
+        elif r['IsKeystone']:
+            k = 'keystone'
+        elif r['IsJewelSocket']:
+            k = 'jewel'
+        elif r['IsNotable']:
+            k = 'notable'
+        else:
+            k = 'small'
+        frow = r['NodeFrameArt']
+        if frow is None:
+            frow = {'small': ui['PassiveFrame'], 'notable': ui['NotableFrame'], 'keystone': ui['KeystoneFrame'],
+                    'jewel': ui['JewelFrame'], 'ascStart': ui['AscendancyStart']}.get(k)
+            if r['IsMultipleChoice'] and ui['MultipleChoiceFrame'] is not None:
+                frow = ui['MultipleChoiceFrame']
+        stats = [(S[s]['Id'], r[f'Stat{i + 1}Value']) for i, s in enumerate(r['Stats'][:7])]
+        lines = stat_text.lines(stats)
+        icon = r['Icon_DDSFile']
+        ik = None
+        qs = quest.get(r['_index'])
+        if qs and qs[0]['_c6_string']:  # campaign bonus passives: icon from their quest reward row (BonusIcons)
+            ik = 'bonus.' + qs[0]['_c6_string'].split('/')[-1].lower()
+            if ik not in icons:
+                icons[ik] = sprite(qs[0]['_c6_string'])
+            icon = None
+        if icon and k not in ('root',):
+            ik = re.sub(r'\.dds$', '', icon.split('/')[-1].lower())
+            if k == 'jewel':
+                ik = None
+            elif ik not in icons:
+                try:
+                    icons[ik] = art2d(icon)
+                except FileNotFoundError:
+                    sh.errors.append(f'icon missing: {icon} ({n["passive"]})')
+                    ik = None
+        e = {'x': round(pos[nid][0], 1), 'y': round(pos[nid][1], 1), 'k': k, 'n': name}
+        if ik:
+            e['i'] = ik
+        f = frame_set(frow)
+        if f:
+            e['f'] = f
+        if lines:
+            e['s'] = lines
+        if r['FlavourText']:
+            e['ft'] = clean(r['FlavourText'])
+        if qs:
+            e['q'] = [clean(f"{q['_c2_string']}: {q['_c4_string']}") for q in qs]
+        if asc is not None:
+            e['a'] = A[asc]['Id']
+        if r['IsAttribute']:
+            e['attr'] = 1
+        if r['IsMultipleChoiceOption']:
+            e['mco'] = 1
+        if r['IsMultipleChoice']:
+            e['mc'] = 1
+        if r['SkillPointsGranted']:
+            e['sp'] = r['SkillPointsGranted']
+        if r['WeaponPointsGranted']:
+            e['wp'] = r['WeaponPointsGranted']
+        if r['IsFree']:
+            e['free'] = 1
+        if r['Characters'] and nid in roots:
+            e['cls'] = [C[c]['Name'] for c in r['Characters']]
+        if kind == 'atlas' and r['AtlasSubTree'] is not None:
+            e['st'] = r['AtlasSubTree']
+        if r['IsRootOfAtlasTree']:
+            e['atlasRoot'] = 1
+        nodes[nid] = e
+
+    for nid, (n, gi) in info.items():
+        for t, arc in n['connections']:
+            if nid in nodes and t in nodes:
+                edges.append([nid, t, 0 if arc == SPECIAL_ARC else arc] + ([1] if arc == SPECIAL_ARC else []))
+    return nodes, edges, pos, info
+
+
+def main():
+    sh = Shipper(APP, EX, force=FORCE)
+    P = table('PassiveSkills')
+    A = table('Ascendancy')
+    C = table('Characters')
+    icons, frames_needed = {}, {}
+
+    with open(os.path.join(EX, 'data', 'passive_tree.json'), encoding='utf-8') as f:
+        psg = json.load(f)
+    with open(os.path.join(EX, 'data', 'tree_atlasskillgraph.json'), encoding='utf-8') as f:
+        apsg = json.load(f)
+    check_exe_constants(psg['skillsPerOrbit'])
+
+    out = {}
+    for kind, g, sd in (('passive', psg, ['passive_skill_stat_descriptions.json', 'stat_descriptions.json']),
+                        ('atlas', apsg, ['atlas_stat_descriptions.json', 'map_stat_descriptions.json',
+                                         'stat_descriptions.json'])):
+        nodes, edges, pos, info = build_tree(kind, g, P, StatText(sd), sh, icons, frames_needed)
+        votes = arc_sign_check(g, pos, info)
+        bad = 0
+        for a, b, arc, *_ in edges:
+            if arc:
+                L = math.dist(pos[a], pos[b])
+                if L > 2 * ORBIT_RADII[abs(arc)] + 1:
+                    bad += 1
+        print(f'{kind}: {len(nodes)} nodes, {len(edges)} links, arc side votes {votes}, chord overflow {bad}')
+        assert bad == 0
+        # arcs are designer-set (any radius, either side); sign -> centre = mid + sign*h*(dy,-dx)/len, the side the
+        # same-group same-orbit links agree with in the large majority (votes[-1]); DQ-2 checks it in game
+        out[kind] = {'nodes': nodes, 'edges': edges,
+                     'radii': ORBIT_RADII, 'roots': [r for r in g['roots'] if r in nodes]}
+
+    # classes + ascendancies that 1.0 ships (a class with no live ascendancy is not playable)
+    asc_live = [a for a in A if not a['Disabled'] and 'DNT' not in a['Name']]
+    classes = []
+    for c in C:
+        mine = [a for a in asc_live if a['Character'] == c['_index']]
+        if not mine:
+            continue
+        root = next(int(k) for k, v in out['passive']['nodes'].items() if c['Name'] in v.get('cls', []))
+        classes.append({'name': c['Name'], 'root': root, 'str': c['BaseStrength'], 'dex': c['BaseDexterity'],
+                        'int': c['BaseIntelligence'], 'art': c['PassiveTreeImage'], 'startBg': c['SkillTreeBackground'],
+                        'asc': [{'id': a['Id'], 'name': a['Name'], 'r': a['TreeRegionVector'], 'ang': a['TreeRegionAngle'],
+                                 'art': a['PassiveTreeImage'], 'flavour': a['FlavourText']} for a in mine]})
+    out['passive']['classes'] = classes
+    # quest point rewards (DQ-1: column meanings from the community schema, provisional)
+    QSR, QF = table('QuestStaticRewards'), table('QuestFlags')
+    live = [q for q in QSR if 'Test' not in QF[q['QuestFlag']]['Id']]
+    out['passive']['questPassive'] = sum(q['_c7_i32'] for q in live)
+    out['passive']['questWeapon'] = sum(q['WeaponPassives'] for q in live)
+    out['passive']['ascPoints'] = 8
+
+    # atlas subtrees
+    ST = table('AtlasPassiveSkillSubTrees')
+    out['atlas']['subtrees'] = [{'id': s['Id'], 'idx': s['_index'], 'root': next(
+        (int(k) for k, v in out['atlas']['nodes'].items() if v.get('st') == s['_index'] and v['k'] == 'root'), None)}
+        for s in ST]
+
+    # ---- art: icons sheet, frames sheet, line profiles, backgrounds
+    # icons: round-masked, one 4K sheet + a half-size first-view sheet sharing the frame table (kit Shipper.sheet)
+    icon_items = sorted(icons.items())
+    icon_rel, icon_frames = sh.sheet(icon_items, 'tree', 'icons', quality=88, prep=circle_mask)
+    icon_lo_rel, _lo = sh.sheet(icon_items, 'tree', 'icons_lo', quality=88, prep=circle_mask, scale=0.5)
+    fa = []
+    frame_keys = {}
+    for fid, (nrm, can, act) in sorted(frames_needed.items()):
+        for state, key in (('n', nrm), ('c', can), ('a', act)):
+            src, box = sprite(key)
+            fa.append((f'{fid}.{state}', (src, box)))
+            frame_keys[f'{fid}.{state}'] = key
+    # class start backgrounds + glows
+    for c in classes:
+        src, box = sprite(c['startBg'])
+        fa.append(('start.' + c['name'], (src, box)))
+    for key in ('PassiveSkillScreenStartNodeBackgroundInactive', 'PassiveSkillScreenAllocatedGlow',
+                'PassiveSkillScreenCanAllocateGlow', 'PassiveSkillScreenJewelSocketActive'):
+        src, box = sprite('Art/2DArt/UIImages/InGame/' + key)
+        fa.append((key, (src, box)))
+    for h in ('Normal', 'Notable', 'Keystone', 'Ascendancy', 'Jewel'):
+        for part in ('Left', 'Middle', 'Right'):
+            src, box = sprite(f'Art/2DArt/UIImages/InGame/{h}PassiveHeader{part}', k4=False)
+            fa.append((f'hdr.{h}.{part}', (src, box)))
+    frame_rel, frame_frames = sh.sheet(fa, 'tree', 'frames', quality=92)
+
+    bg_src, bg_box = sprite('Art/2DArt/UIImages/Common/passivetree_grid', k4=False)
+    bg_rel = sh.ship(bg_src, 'tree', 'grid', box=bg_box, quality=80)
+    abg_src, abg_box = sprite('Art/2DArt/UIImages/InGame/AtlasScreen/AtlasPassiveBackground', k4=False)
+    abg_rel = sh.ship(abg_src, 'tree', 'atlas_bg', box=abg_box, quality=80)
+    art = {}
+    src, box = sprite('Art/2DArt/UIImages/InGame/AtlasScreen/PrecursorTheme/AtlasMainTreeBG', k4=False)
+    art['atlasMain'] = sh.ship(src, 'tree', 'atlas_main', box=box, quality=85)
+    for st in ST:
+        src, box = sprite(st['UI_Background'], k4=False)
+        art['st.' + st['Id']] = sh.ship(src, 'tree', 'atlas_st_' + st['Id'].lower(), box=box, quality=85)
+    for c in classes:
+        art[c['name']] = sh.ship(art2d(c['art'], k4=False), 'tree', 'class_' + c['name'].lower(), quality=85)
+        for a in c['asc']:
+            art[a['id']] = sh.ship(art2d(a['art'], k4=False), 'tree', 'asc_' + a['id'].lower(), quality=85)
+
+    # line colour profiles across the width of the game's line textures (normal / intermediate / active)
+    lines = {}
+    for tree, prefix in (('passive', 'PassiveSkillScreenLine'), ('atlas', 'PassiveSkillScreenLine')):
+        prof = {}
+        for state, suffix in (('n', 'Normal'), ('i', 'Intermediate'), ('a', 'Active')):
+            src, box = sprite('Art/2DArt/UIImages/InGame/' + prefix + suffix, k4=False)
+            im = Image.open(src).convert('RGBA').crop(box)
+            cx = im.width // 2
+            col = [im.getpixel((cx, y)) for y in range(im.height)]
+            prof[state] = {'h': im.height, 'px': [list(p) for p in col]}
+        lines[tree] = prof
+
+    meta = {'icons': {'src': sh.ver(icon_rel), 'lo': sh.ver(icon_lo_rel), 'f': icon_frames},
+            'frames': {'src': sh.ver(frame_rel), 'f': frame_frames, 'keys': frame_keys},
+            'bg': {'passive': sh.ver(bg_rel), 'atlas': sh.ver(abg_rel)},
+            'art': {k: sh.ver(v) for k, v in art.items()}, 'lines': lines}
+    os.makedirs(os.path.join(APP, 'data'), exist_ok=True)
+    for kind in ('passive', 'atlas'):
+        with open(os.path.join(APP, 'data', kind + '.json'), 'w', encoding='utf-8') as f:
+            json.dump(out[kind], f, separators=(',', ':'), ensure_ascii=False)
+    with open(os.path.join(APP, 'data', 'art.json'), 'w', encoding='utf-8') as f:
+        json.dump(meta, f, separators=(',', ':'), ensure_ascii=False)
+    sh.check([icon_rel, icon_lo_rel, frame_rel, bg_rel, abg_rel, *art.values()])
+    sh.write_provenance()
+    if sh.errors:
+        print('\n'.join(sh.errors))
+        sys.exit(1)
+    # data fetches carry one ?v= over the three data files (index.html data-v), scripts / styles via stamp_cache.py
+    import hashlib
+    h = hashlib.md5(b''.join(open(os.path.join(APP, 'data', k + '.json'), 'rb').read() for k in ('passive', 'atlas', 'art'))).hexdigest()[:8]
+    idx = os.path.join(APP, 'index.html')
+    html = open(idx, encoding='utf-8', newline='').read()
+    html = re.sub(r'data-v="[^"]*"', f'data-v="?v={h}"', html, count=1)
+    open(idx, 'w', encoding='utf-8', newline='').write(html)
+    subprocess.run([sys.executable, os.path.join(WS, 'tools', 'app', 'stamp_cache.py'), APP], check=True)
+    print('ok:', {k: len(out[k]['nodes']) for k in out}, f'{len(icons)} icons, {len(frame_frames)} frames')
+
+
+if __name__ == '__main__':
+    main()

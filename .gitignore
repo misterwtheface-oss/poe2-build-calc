@@ -1,0 +1,16 @@
+# Public app repo. Planning docs stay on the PC (G-private-data): their history lives in .localhist.
+/CLAUDE.md
+/PRD.md
+/DECISIONS.md
+/SPEC.md
+/PLAN.md
+/PRODUCT.md
+/DESIGN.md
+/docs/
+__pycache__/
+*.pyc
+
+# Side history of the local-only files above (tools/ctx/localgit.py side); never pushed
+/.localhist/
+/.shots/
+/.localhist/

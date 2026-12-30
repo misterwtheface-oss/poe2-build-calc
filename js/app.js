@@ -1,0 +1,252 @@
+/* App shell: tree switch, build panel, node card / tooltip, points, saved state. */
+(function () {
+  'use strict';
+  const $ = s => document.querySelector(s);
+  const KEY = 'poe2bc.v1';
+  const POOL_LABEL = { main: 'Passive', w1: 'Weapon set I', w2: 'Weapon set II', asc: 'Ascendancy', atlas: 'Atlas' };
+  const POOL_SHORT = { main: 'Pts', w1: 'Set I', w2: 'Set II', asc: 'Asc' };
+  const SET_POOL = ['main', 'w1', 'w2'];
+  const st = { tree: 'passive', set: 0, models: {}, view: null, art: null, sel: null };
+
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const poolLabel = p => POOL_LABEL[p] || (st.models.atlas && (st.models.atlas.data.subtrees.find(s => 'st' + s.idx === p) || {}).id) || p;
+
+  async function boot() {
+    const v = document.documentElement.dataset.v || '';
+    const [passive, atlas, art] = await Promise.all(['passive', 'atlas', 'art'].map(k => fetch(`data/${k}.json${v}`).then(r => r.json())));
+    st.art = art;
+    st.models.passive = new TreeModel(passive, 'passive');
+    st.models.atlas = new TreeModel(atlas, 'atlas');
+    let saved = {};
+    try { saved = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { saved = {}; }
+    st.models.passive.load(saved.passive);
+    st.models.atlas.load(saved.atlas);
+    if (!st.models.passive.cls) st.models.passive.setClass(passive.classes[0].name);
+    st.tree = saved.tree === 'atlas' ? 'atlas' : 'passive';
+    // #t=atlas&v=x,y,zoom opens a tree at a camera position (shareable view; screenshot checks)
+    const hp = new URLSearchParams(location.hash.slice(1));
+    if (hp.get('t')) st.tree = hp.get('t') === 'atlas' ? 'atlas' : 'passive';
+    st.cam = hp.get('v') && hp.get('v').split(',').map(Number);
+    st.openAsc = hp.has('asc');
+    st.focus = +hp.get('n') || null;
+    st.set = saved.set | 0;
+    st.view = new TreeView($('#tree'), art, { tap, hover });
+    window.poe2 = st; // test hook (tools/flow.py probes)
+    headerArt();
+    bindUI();
+    switchTree(st.tree);
+  }
+
+  function model() { return st.models[st.tree]; }
+  function save() {
+    localStorage.setItem(KEY, JSON.stringify({ tree: st.tree, set: st.set, passive: st.models.passive.toJSON(), atlas: st.models.atlas.toJSON() }));
+  }
+
+  // ---- tooltip header: the game's 3-slice passive headers, cut from the frames sheet once
+  function headerArt() {
+    const sheet = new Image();
+    sheet.onload = () => {
+      const css = [];
+      for (const h of ['Normal', 'Notable', 'Keystone', 'Ascendancy', 'Jewel']) {
+        for (const part of ['Left', 'Middle', 'Right']) {
+          const f = st.art.frames.f[`hdr.${h}.${part}`];
+          if (!f) continue;
+          const cv = document.createElement('canvas'); cv.width = f[2]; cv.height = f[3];
+          cv.getContext('2d').drawImage(sheet, f[0], f[1], f[2], f[3], 0, 0, f[2], f[3]);
+          css.push(`.hdr-${h} .h${part[0]}{background-image:url(${cv.toDataURL()})}`);
+        }
+      }
+      const s = document.createElement('style'); s.textContent = css.join('\n'); document.head.appendChild(s);
+    };
+    sheet.src = st.art.frames.src;
+  }
+  function hdrKind(n) {
+    if (n.a) return 'Ascendancy';
+    return { keystone: 'Keystone', notable: 'Notable', jewel: 'Jewel' }[n.k] || 'Normal';
+  }
+
+  function nodeHTML(n, plan) {
+    const name = n.n || (n.k === 'jewel' ? 'Jewel Socket' : 'Passive');
+    let h = `<div class="hdr hdr-${hdrKind(n)}"><i class="hL"></i><b class="hM">${esc(name)}</b><i class="hR"></i></div><div class="tb">`;
+    if (n.s) h += n.s.map(l => `<p class="mod">${esc(l)}</p>`).join('');
+    if (n.k === 'jewel' && !n.s) h += `<p class="mod">Socket a jewel here</p>`;
+    if (n.ft) h += `<p class="flav">${esc(n.ft)}</p>`;
+    if (n.q) h += n.q.map(l => `<p class="quest">${esc(l)}</p>`).join('');
+    if (plan) h += `<p class="cost">${esc(plan)}</p>`;
+    return h + '</div>';
+  }
+
+  // what a click on node n would do, in words + the preview sets
+  function intent(n) {
+    const m = model();
+    if (!n || n.k === 'icon') return null;
+    if (m.alloc.has(n.id)) {
+      const gone = m.planRemove(n.id);
+      if (!gone) return { text: n.k === 'root' ? 'Class start' : 'Ascendancy start', none: true };
+      return { remove: gone, text: gone.length > 1 ? `Remove ${gone.length} passives` : 'Remove passive' };
+    }
+    const plan = m.planAllocate(n.id, st.set);
+    if (!plan.path) {
+      const why = { class: 'Choose a class first', asc: 'Belongs to another ascendancy', start: 'Another class start',
+        decor: '', unreachable: m.kind === 'passive' && st.set ? 'Not connected to your tree' : 'Not connected to your tree' }[plan.reason];
+      return { text: why || 'Cannot allocate', none: true };
+    }
+    const where = m.kind === 'passive' && plan.pool !== 'main' ? ` (${poolLabel(plan.pool)})` : '';
+    if (!plan.ok) return { path: plan.path, text: `Needs ${plan.cost} ${poolLabel(plan.pool)} point${plan.cost === 1 ? '' : 's'}, ${Math.max(0, m.available(plan.pool) - m.spent(plan.pool))} left`, short: true };
+    return { path: plan.path, plan, text: plan.cost ? `Allocate ${plan.path.length > 1 ? plan.path.length + ' passives' : 'passive'}: ${plan.cost} point${plan.cost === 1 ? '' : 's'}${where}` : `Allocate${where}` };
+  }
+
+  function setPreview(it) {
+    const v = st.view;
+    v.preview = it && (it.path || it.remove) ? { path: it.path, pathSet: it.path ? new Set(it.path) : null, removeSet: it.remove ? new Set(it.remove) : null } : null;
+    v.draw();
+  }
+
+  function hover(n, sx, sy) {
+    const tip = $('#tip');
+    if (!n || n.k === 'icon') { tip.hidden = true; setPreview(null); return; }
+    const it = intent(n);
+    tip.innerHTML = nodeHTML(n, it && it.text);
+    tip.hidden = false;
+    const r = tip.getBoundingClientRect(), W = innerWidth, H = innerHeight;
+    const stage = $('#stage').getBoundingClientRect();
+    let x = stage.left + sx + 18, y = stage.top + sy + 18;
+    if (x + r.width > W - 8) x = stage.left + sx - r.width - 18;
+    if (y + r.height > H - 8) y = Math.max(8, H - r.height - 8);
+    tip.style.left = Math.max(8, x) + 'px'; tip.style.top = y + 'px';
+    setPreview(it);
+  }
+
+  function act(n) {
+    const m = model();
+    const it = intent(n);
+    if (!it || it.none) return it;
+    if (it.remove) m.remove(n.id);
+    else if (it.plan) m.allocate(n.id, st.set);
+    else { toast(it.text); return it; }
+    save(); points(); return it;
+  }
+
+  function tap(n, type, sx, sy) {
+    if (type === 'mouse') {
+      if (!n) return;
+      act(n);
+      hover(n, sx, sy);
+      return;
+    }
+    // touch: first tap shows the card + preview, the card's button acts
+    st.sel = n && n.k !== 'icon' ? n : null;
+    st.view.selected = st.sel;
+    card();
+  }
+
+  function card() {
+    const c = $('#card'), n = st.sel;
+    document.body.classList.toggle('card-open', !!n);
+    if (!n) { c.hidden = true; setPreview(null); st.view.draw(); return; }
+    const it = intent(n);
+    c.querySelector('.body').innerHTML = nodeHTML(n);
+    const b = c.querySelector('.go');
+    b.textContent = it ? it.text : '';
+    b.disabled = !it || it.none || it.short;
+    b.classList.toggle('danger', !!(it && it.remove));
+    c.hidden = false;
+    setPreview(it);
+  }
+
+  function toast(t) {
+    const el = $('#toast'); el.textContent = t; el.hidden = false;
+    clearTimeout(toast.t); toast.t = setTimeout(() => { el.hidden = true; }, 2200);
+  }
+
+  // ---- points bar
+  function points() {
+    const m = model();
+    const chips = [];
+    for (const p of m.pools()) {
+      const sp = m.spent(p), av = m.available(p);
+      if (m.kind === 'passive' && p === 'asc' && !m.asc) continue;
+      if (m.kind === 'passive' && (p === 'w1' || p === 'w2') && !sp && st.set !== SET_POOL.indexOf(p)) continue;
+      if (m.kind === 'atlas' && p !== 'atlas' && !sp && av === Infinity) continue;
+      const over = sp > av;
+      const short = POOL_SHORT[p] || poolLabel(p);
+      chips.push(`<span class="pt${over ? ' over' : ''}"><em class="l">${esc(poolLabel(p))}</em><em class="s">${esc(short)}</em> <b>${sp}</b>${av === Infinity ? '' : `<i>/${av}</i>`}</span>`);
+    }
+    $('#pts').innerHTML = chips.join('');
+    $('#ascBtn').hidden = !(m.kind === 'passive' && m.asc);
+    $('#ascBtn').textContent = st.view.ascOpen ? 'Close ascendancy' : 'Open ascendancy';
+    st.view.draw();
+  }
+
+  // ---- build panel
+  function panel() {
+    const m = model(), p = $('#panelBody');
+    if (m.kind === 'passive') {
+      const cls = m.data.classes;
+      p.innerHTML = `
+        <label>Class <select id="fCls">${cls.map(c => `<option${m.cls && m.cls.name === c.name ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}</select></label>
+        <label>Ascendancy <select id="fAsc"><option value="">None</option>${(m.cls ? m.cls.asc : []).map(a => `<option value="${a.id}"${m.asc === a.id ? ' selected' : ''}>${esc(a.name)}</option>`).join('')}</select></label>
+        <label>Character level <input id="fLvl" type="number" min="1" max="100" inputmode="numeric" value="${m.level}"></label>
+        <label class="chk"><input id="fQ" type="checkbox"${m.quests ? ' checked' : ''}> Count campaign quest points</label>
+        <div class="row"><span>Spend points on</span><div class="seg" id="fSet">${['Main tree', 'Set I', 'Set II'].map((t, i) => `<button data-set="${i}"${st.set === i ? ' class="on"' : ''}>${t}</button>`).join('')}</div></div>
+        <label>Find passives <input id="fFind" type="search" placeholder="Name or stat" value="${esc(st.find || '')}"></label>
+        <button id="fReset" class="danger wide">Reset passive tree</button>`;
+      $('#fCls').onchange = e => { m.setClass(e.target.value); st.view.ascOpen = false; after(true); };
+      $('#fAsc').onchange = e => { m.setAsc(e.target.value || null); st.view.ascOpen = false; after(true); };
+      $('#fLvl').onchange = e => { m.level = Math.min(100, Math.max(1, +e.target.value || 1)); e.target.value = m.level; after(); };
+      $('#fQ').onchange = e => { m.quests = e.target.checked; after(); };
+      $('#fSet').onclick = e => { const b = e.target.closest('button'); if (!b) return; st.set = +b.dataset.set; after(true); };
+    } else {
+      const pools = m.pools();
+      p.innerHTML = pools.map(pl => `<label>${esc(poolLabel(pl))} point limit <input data-cap="${pl}" type="number" min="0" inputmode="numeric" placeholder="No limit" value="${m.caps[pl] ?? ''}"></label>`).join('') +
+        `<label>Find passives <input id="fFind" type="search" placeholder="Name or stat" value="${esc(st.find || '')}"></label>
+        <button id="fReset" class="danger wide">Reset atlas tree</button>`;
+      p.querySelectorAll('[data-cap]').forEach(i => { i.onchange = e => { const v = e.target.value; m.caps[i.dataset.cap] = v === '' ? null : Math.max(0, +v); after(); }; });
+    }
+    $('#fFind').oninput = e => find(e.target.value);
+    $('#fReset').onclick = () => { m.reset(); after(); toast('Tree reset'); };
+  }
+  function after(rebuild) { save(); points(); if (rebuild) panel(); if (st.sel) card(); st.view.draw(); }
+
+  function find(q) {
+    st.find = q;
+    const m = model(); q = q.trim().toLowerCase();
+    if (q.length < 2) { st.view.match = null; st.view.draw(); return; }
+    const hit = new Set();
+    for (const n of m.nodes.values()) {
+      if (n.a && n.a !== m.asc) continue;
+      if ((n.n || '').toLowerCase().includes(q) || (n.s || []).some(l => l.toLowerCase().includes(q))) hit.add(n.id);
+    }
+    st.view.match = hit; st.view.draw();
+  }
+
+  function switchTree(t) {
+    st.tree = t; st.sel = null; $('#card').hidden = true; $('#tip').hidden = true;
+    document.querySelectorAll('[data-tree]').forEach(b => b.classList.toggle('on', b.dataset.tree === t));
+    document.body.dataset.tree = t;
+    st.view.ascOpen = false; st.view.preview = null; st.view.selected = null;
+    st.view.setModel(model());
+    if (st.cam) { const [x, y, z] = st.cam; Object.assign(st.view, { wx: x, wy: y, z, fitted: true }); st.cam = null; st.view.draw(); }
+    if (st.openAsc && model().asc) { st.view.ascOpen = true; st.view.fit(); st.openAsc = false; }
+    if (st.focus && model().nodes.has(st.focus)) { // #n=<node id>: centre on a node and open its card
+      const n = model().nodes.get(st.focus); st.focus = null;
+      if (n.a && n.a === model().asc) st.view.ascOpen = true;
+      st.view.centerOn(n, Math.max(st.view.z, 0.35)); st.sel = n; st.view.selected = n; setTimeout(card, 0);
+    }
+    find(st.find || '');
+    panel(); points(); save();
+  }
+
+  function bindUI() {
+    document.querySelectorAll('[data-tree]').forEach(b => { b.onclick = () => switchTree(b.dataset.tree); });
+    $('#buildBtn').onclick = () => { const p = $('#panel'); p.hidden = !p.hidden; $('#buildBtn').classList.toggle('on', !p.hidden); };
+    $('#panelClose').onclick = () => { $('#panel').hidden = true; $('#buildBtn').classList.remove('on'); };
+    $('#ascBtn').onclick = () => { st.view.ascOpen = !st.view.ascOpen; st.view.fit(); st.sel = null; card(); points(); };
+    $('#fitBtn').onclick = () => st.view.fit();
+    $('#card .go').onclick = () => { if (st.sel) { act(st.sel); card(); } };
+    $('#card .x').onclick = () => { st.sel = null; st.view.selected = null; card(); };
+    addEventListener('keydown', e => { if (e.key === 'Escape') { st.sel = null; st.view.selected = null; card(); } });
+  }
+
+  boot().catch(e => { console.error(e); document.body.insertAdjacentHTML('beforeend', `<p class="err">Could not load the tree: ${esc(e.message)}</p>`); });
+})();
