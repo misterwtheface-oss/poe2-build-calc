@@ -1,5 +1,5 @@
 // Phone tap regression (2026-12-30: body[data-tree] caught every click and refit the tree). Run from the workspace:
-// python tools/app/flow.py poe2-build-calc --clear-storage --step wait:2500 --step "js:$(tr '\n' ' ' < poe2-build-calc/tools/tap_check.js)" --step wait:300 --step "#card .go" --probe "JSON.stringify(w.__r)"
+// python tools/app/flow.py poe2-build-calc --clear-storage --step wait:2500 --step "js:$(grep -v '^//' poe2-build-calc/tools/tap_check.js | tr '\n' ' ')" --step wait:300 --step "#card .go" --probe "JSON.stringify(w.__r)"
 // pass = zAfterTap equals z0, cardOpen true; after the #card .go step the allocation grows by one.
 const st=w.poe2, v=st.view, m=v.m, root=m.nodes.get([...m.alloc.keys()][0]);
 const n=m.nodes.get(root.adj.find(id=>{const x=m.nodes.get(id);return !x.a&&x.k!=='root'&&x.k!=='ascStart'}));
