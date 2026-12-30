@@ -8,6 +8,8 @@
   const GRID_SCALE = 7.2;        // world units per pixel of the passivetree_grid backdrop
   const HUB_ART = 2600;          // class illustration diameter in the hub
   const TAP_SLOP = 8;
+  const RIM = 600;               // world units of backdrop kept around the tree's outermost nodes
+  const SLACK = 0.3;             // share of the screen that may pan past the rim (room for the phone card)
 
   function img(src) { const i = new Image(); i.decoding = 'async'; i.src = src; return i; }
   const ready = i => i && i.complete && i.naturalWidth > 0;
@@ -115,9 +117,8 @@
     }
     fit() {
       if (!this.W || !this.m) return;
-      const b = this.ascOpen ? this.ascFitBox() : this.bounds;
-      const pad = this.ascOpen ? 1.15 : 1.04;
-      this.z = Math.min(this.W / ((b.x1 - b.x0) * pad), this.H / ((b.y1 - b.y0) * pad));
+      const b = this.box();
+      this.z = this.zMin();
       this.wx = (b.x0 + b.x1) / 2; this.wy = (b.y0 + b.y1) / 2;
       this.fitted = true; this.draw();
     }
@@ -126,7 +127,23 @@
       const h = Math.max(o.w, o.h) / 2 + 300;
       return { x0: -h, y0: -h, x1: h, y1: h };
     }
-    zMin() { const b = this.bounds; return Math.min(this.W / (b.x1 - b.x0), this.H / (b.y1 - b.y0)) * 0.5; }
+    // camera bounds: the tree (or the open ascendancy) plus a rim; zoom stops at Show all, panning keeps the tree in view
+    box() {
+      const b = this.ascOpen ? this.ascFitBox() : this.bounds;
+      return { x0: b.x0 - RIM, y0: b.y0 - RIM, x1: b.x1 + RIM, y1: b.y1 + RIM };
+    }
+    zMin() { const b = this.box(); return Math.min(this.W / (b.x1 - b.x0), this.H / (b.y1 - b.y0)); }
+    clamp() {
+      if (!this.W || !this.m) return;
+      const b = this.box();
+      this.z = Math.min(this.zMax(), Math.max(this.zMin(), this.z));
+      const axis = (c, lo, hi, span) => {
+        const half = span / 2 / this.z, slack = span * SLACK / this.z;
+        const min = lo + half - slack, max = hi - half + slack;
+        return min > max ? (lo + hi) / 2 : Math.min(max, Math.max(min, c));
+      };
+      this.wx = axis(this.wx, b.x0, b.x1, this.W); this.wy = axis(this.wy, b.y0, b.y1, this.H);
+    }
     zMax() { return 2.2 / S / 2; }
     centerOn(n, z) {
       const [x, y] = this.pos(n);
@@ -222,6 +239,7 @@
     paint() {
       const c = this.cx, m = this.m;
       if (!m) return;
+      this.clamp();
       c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
       c.fillStyle = m.kind === 'atlas' ? '#05050c' : '#070605';
       c.fillRect(0, 0, this.W, this.H);
