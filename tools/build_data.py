@@ -310,8 +310,9 @@ def build_tree(kind, psg, P, stat_text, sh, icons, frames_needed):
                 e['ah'] = how
         nodes[nid] = e
 
-    # link geometry = official web tree drawPathBetweenNodes: two nodes on the same orbit of the same group are joined
-    # by an arc around the group centre; other curved links use their designer radius (sign -> side, DQ-2); else straight.
+    # link geometry = official web tree drawPathBetweenNodes, checked link by link against its tree data (D-016):
+    # a designer arc value (radius index |arc|, sign -> centre side) is drawn as given, 1 (official orbit 0) and
+    # SPECIAL_ARC are straight; only links with no value (0) on the same orbit of one group arc round the group centre.
     # Edge = [a, b] or [a, b, orbit, dcx, dcy] with the arc centre relative to a (ascendancy offsets move both ends)
     for nid, (n, gi) in info.items():
         for t, arc in n['connections']:
@@ -319,9 +320,9 @@ def build_tree(kind, psg, P, stat_text, sh, icons, frames_needed):
                 continue
             tn, tg = info[t]
             (ax, ay), (bx, by) = pos[nid], pos[t]
-            if arc == SPECIAL_ARC:
-                arc = 0
-            if tg == gi and tn['orbit'] == n['orbit'] and n['orbit'] and arc in (0, n['orbit'], -n['orbit']):
+            if arc == SPECIAL_ARC or abs(arc) == 1:
+                edges.append([nid, t])
+            elif arc == 0 and tg == gi and tn['orbit'] == n['orbit'] and n['orbit']:
                 g = psg['groups'][gi]
                 edges.append([nid, t, n['orbit'], round(g['x'] - ax, 2), round(g['y'] - ay, 2)])
             elif arc:
