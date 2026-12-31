@@ -174,7 +174,8 @@ def build_tree(kind, psg, P, stat_text, sh, icons, frames_needed):
     UI = table('PassiveSkillTreeUIArt')
     FR = table('PassiveSkillTreeNodeFrameArt')
     S = table('Stats')
-    nodes, edges = {}, []
+    MG, MA = table('PassiveSkillMasteryGroups'), table('PassiveSkillTreeMasteryArt')
+    nodes, edges, masteries = {}, [], []
     roots = set(psg['roots'])
     clean = StatText.clean
     quest = {}
@@ -196,9 +197,14 @@ def build_tree(kind, psg, P, stat_text, sh, icons, frames_needed):
         name = clean(r['Name'])
         asc = r['Ascendancy']
         hidden = 'DNT' in name or 'DNT' in r['FlavourText'] or (asc is not None and (A[asc]['Disabled'] or 'DNT' in A[asc]['Name']))
-        # IsJustIcon rows (437 "<X> Mastery" nodes, no stats, linked to notables) are PoE1-style mastery decorations:
-        # PoE2's in-game tree and the official web tree draw none (user, in game, 2026-12-30; D-010, DQ-7 for the code site)
-        if hidden or r['IsJustIcon']:
+        # IsJustIcon rows ("<X> Mastery", no stats) are not nodes: the game draws no icon, no link, nothing to click
+        # (D-010). Each one marks where its mastery's glow sits behind the group: MasteryGroup -> PassiveSkillMasteryGroups
+        # .Art -> PassiveSkillTreeMasteryArt.ActiveEffectImage (D-011; official web tree renderMastery)
+        if r['IsJustIcon']:
+            if not hidden and r['MasteryGroup'] is not None:
+                masteries.append((nid, gi, MA[MG[r['MasteryGroup']]['Art']]))
+            continue
+        if hidden:
             continue
         ui = UI[A[asc]['UIArt']] if asc is not None else UI[0 if kind == 'passive' else 4]
         if nid in roots:
@@ -277,7 +283,13 @@ def build_tree(kind, psg, P, stat_text, sh, icons, frames_needed):
         for t, arc in n['connections']:
             if nid in nodes and t in nodes:
                 edges.append([nid, t, 0 if arc == SPECIAL_ARC else arc] + ([1] if arc == SPECIAL_ARC else []))
-    return nodes, edges, pos, info
+    # glow lights up when a notable / keystone of its group is allocated (official web tree recalculateMasteryAlpha)
+    glows = []
+    for nid, gi, art in masteries:
+        ids = [m for m, (_, g2) in info.items() if g2 == gi and m in nodes and nodes[m]['k'] in ('notable', 'keystone')]
+        x, y = pos[nid]
+        glows.append({'x': round(x, 1), 'y': round(y, 1), 'm': art['Id'], 'src': art['ActiveEffectImage'], 'ids': ids})
+    return nodes, edges, pos, info, glows
 
 
 def main():
@@ -293,11 +305,11 @@ def main():
         apsg = json.load(f)
     check_exe_constants(psg['skillsPerOrbit'])
 
-    out = {}
+    out, glow_art, glow_size = {}, {}, {}
     for kind, g, sd in (('passive', psg, ['passive_skill_stat_descriptions.json', 'stat_descriptions.json']),
                         ('atlas', apsg, ['atlas_stat_descriptions.json', 'map_stat_descriptions.json',
                                          'stat_descriptions.json'])):
-        nodes, edges, pos, info = build_tree(kind, g, P, StatText(sd), sh, icons, frames_needed)
+        nodes, edges, pos, info, glows = build_tree(kind, g, P, StatText(sd), sh, icons, frames_needed)
         votes = arc_sign_check(g, pos, info)
         bad = 0
         for a, b, arc, *_ in edges:
@@ -309,7 +321,15 @@ def main():
         assert bad == 0
         # arcs are designer-set (any radius, either side); sign -> centre = mid + sign*h*(dy,-dx)/len, the side the
         # same-group same-orbit links agree with in the large majority (votes[-1]); DQ-2 checks it in game
-        out[kind] = {'nodes': nodes, 'edges': edges,
+        for gl in glows:
+            key, src = 'm.' + gl['m'], gl.pop('src')
+            if key not in glow_art:
+                path, box = sprite(src, k4=False)
+                glow_size[key] = [box[2] - box[0], box[3] - box[1]]
+                # soft glow drawn at 20 % alpha until lit: half-size art (Lanczos), drawn at full size (D-011)
+                glow_art[key] = sh.ship(path, 'tree', 'mastery_' + gl['m'].lower(), box=box, size=max(glow_size[key]) // 2, quality=80)
+            gl['w'], gl['h'] = glow_size[key]
+        out[kind] = {'nodes': nodes, 'edges': edges, 'glows': glows,
                      'radii': ORBIT_RADII, 'roots': [r for r in g['roots'] if r in nodes]}
 
     # classes + ascendancies that 1.0 ships (a class with no live ascendancy is not playable)
@@ -368,7 +388,7 @@ def main():
     bg_rel = sh.ship(bg_src, 'tree', 'grid', box=bg_box, quality=80)
     abg_src, abg_box = sprite('Art/2DArt/UIImages/InGame/AtlasScreen/AtlasPassiveBackground', k4=False)
     abg_rel = sh.ship(abg_src, 'tree', 'atlas_bg', box=abg_box, quality=80)
-    art = {}
+    art = dict(glow_art)
     src, box = sprite('Art/2DArt/UIImages/InGame/AtlasScreen/PrecursorTheme/AtlasMainTreeBG', k4=False)
     art['atlasMain'] = sh.ship(src, 'tree', 'atlas_main', box=box, quality=85)
     for st in ST:

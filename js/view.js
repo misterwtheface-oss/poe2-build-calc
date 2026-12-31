@@ -8,6 +8,8 @@
   const GRID_SCALE = 7.2;        // world units per pixel of the passivetree_grid backdrop
   const HUB_ART = 2600;          // class illustration diameter in the hub
   const TAP_SLOP = 8;
+  const GLOW_SCALE = 1.35;       // mastery glow size = art px x 1.35 world units (official web tree renderMastery)
+  const GLOW_MIN_Z = 0.04;       // glows load and draw from this zoom in (whole-tree view would fetch all 72 images)
   const RIM = 600;               // world units of backdrop kept around the tree's outermost nodes
   const SLACK = 0.3;             // share of the screen that may pan past the rim (room for the phone card)
 
@@ -249,6 +251,7 @@
       this.icons = hiNeeded && ready(this.sheet.iconsHi) ? [this.sheet.iconsHi, 1] : [this.sheet.iconsLo, 0.5];
 
       this.backdrop(c, view);
+      this.glows(c, view);
       const nodes = [...m.nodes.values()].filter(n => !n.a);
       this.layer(c, nodes, view, m.data.edges.filter(e => { const a = m.nodes.get(e[0]), b = m.nodes.get(e[1]); return a && b && !a.a && !b.a; }));
       if (this.ascOpen && m.asc) {
@@ -295,6 +298,37 @@
           c.drawImage(im, n.x - d / 2, n.y - d / 2, d, d);
         }
       }
+    }
+
+    // mastery glows behind their groups (D-011, official web tree renderMastery): art at 1.35 x its size, centred on the
+    // mastery's spot; 20 % alpha until a notable / keystone of the group is allocated, then full alpha + 0.25 brighter
+    glows(c, view) {
+      const gl = this.m.data.glows;
+      if (!gl || this.z < GLOW_MIN_Z) return;
+      for (const g of gl) {
+        const w = g.w * GLOW_SCALE, h = g.h * GLOW_SCALE;
+        if (g.x + w / 2 < view.x0 || g.x - w / 2 > view.x1 || g.y + h / 2 < view.y0 || g.y - h / 2 > view.y1) continue;
+        const im = this.image('m.' + g.m);
+        if (!ready(im)) continue;
+        const lit = g.ids.some(id => this.m.alloc.has(id));
+        c.globalAlpha = lit ? 1 : 0.2;
+        c.drawImage(lit ? this.litGlow(g.m, im) : im, g.x - w / 2, g.y - h / 2, w, h);
+      }
+      c.globalAlpha = 1;
+    }
+    // the official allocated filter adds 0.25 to each colour channel (colour matrix offset): image + 64 grey under its alpha
+    litGlow(key, im) {
+      this.lit = this.lit || {};
+      if (!this.lit[key]) {
+        const cv = document.createElement('canvas'), add = document.createElement('canvas');
+        cv.width = add.width = im.naturalWidth; cv.height = add.height = im.naturalHeight;
+        const a = add.getContext('2d');
+        a.drawImage(im, 0, 0); a.globalCompositeOperation = 'source-in'; a.fillStyle = 'rgb(64,64,64)'; a.fillRect(0, 0, add.width, add.height);
+        const x = cv.getContext('2d');
+        x.drawImage(im, 0, 0); x.globalCompositeOperation = 'lighter'; x.drawImage(add, 0, 0);
+        this.lit[key] = cv;
+      }
+      return this.lit[key];
     }
 
     nodeState(n) {
