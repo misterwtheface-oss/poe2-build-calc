@@ -9,7 +9,7 @@
   const TAP_SLOP = 8;
   const GLOW_SCALE = 1.0;        // mastery glow size = art px in world units (D-012: official x1.35 is on a smaller copy;
                                  // measured against the official tree's falloff, 1.35 x 0.74)
-  const ANOINT_ALPHA = 0.4;     // anointment-only nodes (not on the official tree; D-014): app styling, not game data
+  const DIM_ALPHA = 0.4;        // locked / anointment-only nodes (official tree hides them; D-014, D-015): app styling
   const GLOW_MIN_Z = 0.04;       // glows load and draw from this zoom in (whole-tree view would fetch all 72 images)
   const RIM = 600;               // world units of backdrop kept around the tree's outermost nodes
   const SLACK = 0.3;             // share of the screen that may pan past the rim (room for the phone card)
@@ -220,7 +220,6 @@
       const slop = 14 / this.z;
       let best = null, bd = Infinity;
       const test = n => {
-        if (this.m.hidden && this.m.hidden(n)) return;
         const [nx, ny] = this.pos(n);
         const d = Math.hypot(nx - x, ny - y);
         if (d < Math.max(n.r, slop) && d < bd) { best = n; bd = d; }
@@ -338,10 +337,10 @@
       const pv = this.preview;
       const inView = (x, y, r) => x + r > view.x0 && x - r < view.x1 && y + r > view.y0 && y - r < view.y1;
       // edges, batched per state
-      const paths = { n: new Path2D(), i: new Path2D(), a: new Path2D(), r: new Path2D() };
-      for (const [a, b, arc] of edges) {
+      const paths = { n: new Path2D(), i: new Path2D(), a: new Path2D(), r: new Path2D(), d: new Path2D() };
+      for (const [a, b, arc, dcx, dcy] of edges) {
         const na = m.nodes.get(a), nb = m.nodes.get(b);
-        if (!na || !nb || (m.hidden && (m.hidden(na) || m.hidden(nb)))) continue;
+        if (!na || !nb) continue;
         const [ax, ay] = this.pos(na), [bx, by] = this.pos(nb);
         if (Math.max(ax, bx) < view.x0 || Math.min(ax, bx) > view.x1 || Math.max(ay, by) < view.y0 || Math.min(ay, by) > view.y1) continue;
         const aa = m.alloc.has(a), ab = m.alloc.has(b);
@@ -350,26 +349,22 @@
           if (pv.pathSet && (pv.pathSet.has(a) || aa) && (pv.pathSet.has(b) || ab) && st !== 'a') st = 'i';
           if (pv.removeSet && (pv.removeSet.has(a) || pv.removeSet.has(b)) && st === 'a') st = 'r';
         }
-        const p = paths[st];
+        const p = paths[st === 'n' && (m.dim(na) || m.dim(nb)) ? 'd' : st];
         p.moveTo(ax, ay);
-        if (arc) {
-          const r = m.data.radii[Math.abs(arc)];
-          const dx = bx - ax, dy = by - ay, L = Math.hypot(dx, dy);
-          if (L > 0 && L <= 2 * r + 1) {
-            const h = Math.sqrt(Math.max(0, r * r - L * L / 4)) * Math.sign(arc);
-            const cx = ax + dx / 2 + h * dy / L, cy = ay + dy / 2 - h * dx / L;
-            const a0 = Math.atan2(ay - cy, ax - cx), a1 = Math.atan2(by - cy, bx - cx);
-            let d = a1 - a0; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI;
-            p.arc(cx, cy, r, a0, a1, d < 0);
-            continue;
-          }
+        if (arc) { // centre from build_data (official drawPathBetweenNodes), shorter way round
+          const cx = ax + dcx, cy = ay + dcy, r = m.data.radii[arc];
+          const a0 = Math.atan2(ay - cy, ax - cx), a1 = Math.atan2(by - cy, bx - cx);
+          let d = a1 - a0; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI;
+          p.arc(cx, cy, r, a0, a1, d < 0);
+          continue;
         }
         p.lineTo(bx, by);
       }
       c.lineCap = 'round';
       const minW = 1.4 / z;
-      for (const st of ['n', 'i', 'a', 'r']) {
-        const ls = this.lineStyle[st === 'r' ? 'n' : st];
+      for (const st of ['d', 'n', 'i', 'a', 'r']) {
+        const ls = this.lineStyle[st === 'r' || st === 'd' ? 'n' : st];
+        c.globalAlpha = st === 'd' ? DIM_ALPHA : 1; // links to locked / anointment-only nodes (D-015)
         if (ls.w < minW) { // zoomed far out: one flat stroke in the line's body colour
           c.strokeStyle = st === 'r' ? '#b03a2e' : st === 'a' ? '#e8c46a' : st === 'i' ? '#c8955a' : '#4a4436';
           c.lineWidth = minW; c.stroke(paths[st]); continue;
@@ -377,13 +372,13 @@
         for (const b of ls.bands) { c.strokeStyle = b.color; c.lineWidth = b.w; c.stroke(paths[st]); }
         if (st === 'r') { c.strokeStyle = 'rgba(200,60,40,0.75)'; c.lineWidth = ls.w * 0.45; c.stroke(paths[st]); }
       }
+      c.globalAlpha = 1;
 
       // nodes
       const frames = this.sheet.frames, [isheet, ik] = this.icons;
       const tiny = 138 * S * z < 9; // small frames under ~9 px: round dots, batched per colour
       const dots = tiny ? { a: new Path2D(), c: new Path2D(), big: new Path2D(), n: new Path2D() } : null;
       for (const n of nodes) {
-        if (m.hidden && m.hidden(n)) continue; // Oracle nodes until The Unseen Path (D-013)
         const [x, y] = this.pos(n);
         if (!inView(x, y, n.r * 2.5)) continue;
         const st = this.nodeState(n);
@@ -394,7 +389,7 @@
           continue;
         }
         if (n.k === 'root') { this.drawRoot(c, n, x, y); continue; }
-        const base = n.anoint ? ANOINT_ALPHA : 1; // anointment-only: shown dimmed, never allocated on the tree (D-014)
+        const base = m.dim(n) ? DIM_ALPHA : 1; // anointment-only / unmet unlock: shown dimmed, not allocatable (D-014, D-015)
         const fr = this.frameOf(n, st);
         const ic = n.i && this.art.icons.f[n.i];
         if (ic && ready(isheet)) {

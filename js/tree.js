@@ -36,10 +36,10 @@
     }
     classRoot() { return this.cls ? this.cls.root : null; }
 
-    // unlock conditions (D-013): every node in n.ul allocated first; Oracle nodes (hid) stay hidden until then;
-    // anointment-only notables are never allocated on the tree
+    // unlock conditions (D-013): every node in n.ul allocated first; anointment-only notables are never allocated on
+    // the tree. Both stay drawn, dimmed, while their condition is unmet (D-015; the official tree hides them)
     locked(n, alloc = this.alloc) { return !!n.ul && !n.ul.every(id => alloc.has(id)); }
-    hidden(n) { return !!n.hid && this.locked(n); }
+    dim(n) { return !!n.anoint || this.locked(n); }
 
     // can a path for `set` run through node n (allocated or not)?
     passable(n, ctx) {

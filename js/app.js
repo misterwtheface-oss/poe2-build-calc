@@ -65,6 +65,8 @@
     return { keystone: 'Keystone', notable: 'Notable', jewel: 'Jewel' }[n.k] || 'Normal';
   }
 
+  const needs = n => `Requires ${n.uln.join(', ')}${n.hid ? ` (${n.hid})` : ''}`;
+
   function nodeHTML(n, plan) {
     const name = n.n || (n.k === 'jewel' ? 'Jewel Socket' : 'Passive');
     let h = `<div class="hdr hdr-${hdrKind(n)}"><i class="hL"></i><b class="hM">${esc(name)}</b><i class="hR"></i></div><div class="tb">`;
@@ -72,7 +74,7 @@
     if (n.k === 'jewel' && !n.s) h += `<p class="mod">Socket a jewel here</p>`;
     if (n.ft) h += `<p class="flav">${esc(n.ft)}</p>`;
     if (n.q) h += n.q.map(l => `<p class="quest">${esc(l)}</p>`).join('');
-    if (n.uln) h += `<p class="quest">Requires ${esc(n.uln.join(', '))}</p>`;
+    if (n.uln) h += `<p class="quest">${esc(needs(n))}</p>`;
     if (n.anoint) h += `<p class="quest">${esc(n.ah || 'Anointment only')}</p>`;
     if (plan) h += `<p class="cost">${esc(plan)}</p>`;
     return h + '</div>';
@@ -91,7 +93,7 @@
     if (!plan.path) {
       const why = { class: 'Choose a class first', asc: 'Belongs to another ascendancy', start: 'Another class start',
         decor: '', unreachable: 'Not connected to your tree', anoint: 'Not on the passive tree',
-        locked: n.uln ? `Requires ${n.uln.join(', ')}` : '' }[plan.reason];
+        locked: n.uln ? needs(n) : '' }[plan.reason];
       return { text: why || 'Cannot allocate', none: true };
     }
     const where = m.kind === 'passive' && plan.pool !== 'main' ? ` (${poolLabel(plan.pool)})` : '';
@@ -218,7 +220,6 @@
     const hit = new Set();
     for (const n of m.nodes.values()) {
       if (n.a && n.a !== m.asc) continue;
-      if (m.hidden(n)) continue;
       if ((n.n || '').toLowerCase().includes(q) || (n.s || []).some(l => l.toLowerCase().includes(q))) hit.add(n.id);
     }
     st.view.match = hit; st.view.draw();

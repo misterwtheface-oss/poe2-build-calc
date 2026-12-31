@@ -301,8 +301,8 @@ def build_tree(kind, psg, P, stat_text, sh, icons, frames_needed):
             e['ul'] = [P[u]['PassiveSkillGraphId'] for u in r['UnlockedBy']]
             e['uln'] = [clean(P[u]['Name']) for u in r['UnlockedBy']]
             unlock_groups.add(gi)
-        if r['VisibleForAscendancy'] is not None:
-            e['hid'] = 1
+        if r['VisibleForAscendancy'] is not None:  # official tree hides these until unlocked; we dim them (D-015)
+            e['hid'] = A[r['VisibleForAscendancy']]['Name']
         if r['IsAnointmentOnly']:
             e['anoint'] = 1
             how = anoint_by.get(r['_index']) or (sinister_by if r['_index'] in sinister else None)
@@ -310,10 +310,28 @@ def build_tree(kind, psg, P, stat_text, sh, icons, frames_needed):
                 e['ah'] = how
         nodes[nid] = e
 
+    # link geometry = official web tree drawPathBetweenNodes: two nodes on the same orbit of the same group are joined
+    # by an arc around the group centre; other curved links use their designer radius (sign -> side, DQ-2); else straight.
+    # Edge = [a, b] or [a, b, orbit, dcx, dcy] with the arc centre relative to a (ascendancy offsets move both ends)
     for nid, (n, gi) in info.items():
         for t, arc in n['connections']:
-            if nid in nodes and t in nodes:
-                edges.append([nid, t, 0 if arc == SPECIAL_ARC else arc] + ([1] if arc == SPECIAL_ARC else []))
+            if nid not in nodes or t not in nodes:
+                continue
+            tn, tg = info[t]
+            (ax, ay), (bx, by) = pos[nid], pos[t]
+            if arc == SPECIAL_ARC:
+                arc = 0
+            if tg == gi and tn['orbit'] == n['orbit'] and n['orbit'] and arc in (0, n['orbit'], -n['orbit']):
+                g = psg['groups'][gi]
+                edges.append([nid, t, n['orbit'], round(g['x'] - ax, 2), round(g['y'] - ay, 2)])
+            elif arc:
+                r = ORBIT_RADII[abs(arc)]
+                dx, dy = bx - ax, by - ay
+                L = math.hypot(dx, dy)
+                h = math.sqrt(max(0, r * r - L * L / 4)) * (1 if arc > 0 else -1)
+                edges.append([nid, t, abs(arc), round(dx / 2 + h * dy / L, 2), round(dy / 2 - h * dx / L, 2)])
+            else:
+                edges.append([nid, t])
     # glow lights up when a notable / keystone of its group is allocated (official web tree recalculateMasteryAlpha)
     glows = []
     for nid, gi, art in masteries:
@@ -345,10 +363,10 @@ def main():
         nodes, edges, pos, info, glows = build_tree(kind, g, P, StatText(sd), sh, icons, frames_needed)
         votes = arc_sign_check(g, pos, info)
         bad = 0
-        for a, b, arc, *_ in edges:
+        for a, b, *arc in edges:
             if arc:
                 L = math.dist(pos[a], pos[b])
-                if L > 2 * ORBIT_RADII[abs(arc)] + 1:
+                if L > 2 * ORBIT_RADII[arc[0]] + 1:
                     bad += 1
         print(f'{kind}: {len(nodes)} nodes, {len(edges)} links, arc side votes {votes}, chord overflow {bad}')
         assert bad == 0
