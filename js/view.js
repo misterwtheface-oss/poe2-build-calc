@@ -217,7 +217,6 @@
       const slop = 14 / this.z;
       let best = null, bd = Infinity;
       const test = n => {
-        if (n.k === 'icon') return;
         const [nx, ny] = this.pos(n);
         const d = Math.hypot(nx - x, ny - y);
         if (d < Math.max(n.r, slop) && d < bd) { best = n; bd = d; }
@@ -313,7 +312,7 @@
       const paths = { n: new Path2D(), i: new Path2D(), a: new Path2D(), r: new Path2D() };
       for (const [a, b, arc] of edges) {
         const na = m.nodes.get(a), nb = m.nodes.get(b);
-        if (!na || !nb || na.k === 'icon' || nb.k === 'icon') continue;
+        if (!na || !nb) continue;
         const [ax, ay] = this.pos(na), [bx, by] = this.pos(nb);
         if (Math.max(ax, bx) < view.x0 || Math.min(ax, bx) > view.x1 || Math.max(ay, by) < view.y0 || Math.min(ay, by) > view.y1) continue;
         const aa = m.alloc.has(a), ab = m.alloc.has(b);
@@ -359,7 +358,6 @@
         if (!inView(x, y, n.r * 2.5)) continue;
         const st = this.nodeState(n);
         if (tiny) {
-          if (n.k === 'icon') continue;
           const p = dots[st === 'n' && (n.k === 'keystone' || n.k === 'notable' || n.k === 'root') ? 'big' : st];
           const r = Math.max(n.r * 0.7, 1.6 / z);
           p.moveTo(x + r, y); p.arc(x, y, r, 0, Math.PI * 2);
@@ -370,7 +368,7 @@
         const ic = n.i && this.art.icons.f[n.i];
         if (ic && ready(isheet)) {
           const d = fr ? fr[2] * S * ICON_IN_FRAME : ic[2] * S;
-          c.globalAlpha = st === 'a' || n.k === 'icon' ? 1 : st === 'c' ? 0.85 : 0.5;
+          c.globalAlpha = st === 'a' ? 1 : st === 'c' ? 0.85 : 0.5;
           c.drawImage(isheet, ic[0] * ik, ic[1] * ik, ic[2] * ik, ic[3] * ik, x - d / 2, y - d / 2, d, d);
           c.globalAlpha = 1;
         }

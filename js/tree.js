@@ -38,7 +38,6 @@
 
     // can a path for `set` run through node n (allocated or not)?
     passable(n, ctx) {
-      if (n.k === 'icon') return false;
       if (this.kind === 'atlas') return (n.st == null ? 'atlas' : 'st' + n.st) === ctx.pool;
       if (ctx.pool === 'asc') return n.a === this.asc;
       if (n.a) return false;
@@ -104,7 +103,7 @@
     // shortest path (fewest new nodes) from the allocated anchors to target, through passable nodes; [] if none
     pathTo(target, set = 0) {
       const t = this.nodes.get(target);
-      if (!t || this.alloc.has(target) || t.k === 'icon' || t.k === 'root' || t.k === 'ascStart') return null;
+      if (!t || this.alloc.has(target) || t.k === 'root' || t.k === 'ascStart') return null;
       if (this.isBonus(t)) return this.kind === 'passive' && !this.cls ? null : [target];
       const ctx = this.ctxFor(t, set);
       if (!this.passable(t, ctx)) return null;
@@ -149,7 +148,7 @@
     }
     whyNot(target) {
       const t = this.nodes.get(target);
-      if (!t || t.k === 'icon') return 'decor';
+      if (!t) return 'decor';
       if (this.kind === 'passive') {
         if (!this.cls) return 'class';
         if (t.a && t.a !== this.asc) return 'asc';

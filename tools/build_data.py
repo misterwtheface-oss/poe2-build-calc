@@ -196,15 +196,15 @@ def build_tree(kind, psg, P, stat_text, sh, icons, frames_needed):
         name = clean(r['Name'])
         asc = r['Ascendancy']
         hidden = 'DNT' in name or 'DNT' in r['FlavourText'] or (asc is not None and (A[asc]['Disabled'] or 'DNT' in A[asc]['Name']))
-        if hidden:
+        # IsJustIcon rows (437 "<X> Mastery" nodes, no stats, linked to notables) are PoE1-style mastery decorations:
+        # PoE2's in-game tree and the official web tree draw none (user, in game, 2026-12-30; D-010, DQ-7 for the code site)
+        if hidden or r['IsJustIcon']:
             continue
         ui = UI[A[asc]['UIArt']] if asc is not None else UI[0 if kind == 'passive' else 4]
         if nid in roots:
             k = 'root'
         elif r['IsAscendancyStartingNode']:
             k = 'ascStart'
-        elif r['IsJustIcon']:
-            k = 'icon'
         elif r['IsKeystone']:
             k = 'keystone'
         elif r['IsJewelSocket']:

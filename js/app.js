@@ -79,7 +79,7 @@
   // what a click on node n would do, in words + the preview sets
   function intent(n) {
     const m = model();
-    if (!n || n.k === 'icon') return null;
+    if (!n) return null;
     if (m.alloc.has(n.id)) {
       const gone = m.planRemove(n.id);
       if (!gone) return { text: n.k === 'root' ? 'Class start' : 'Ascendancy start', none: true };
@@ -104,7 +104,7 @@
 
   function hover(n, sx, sy) {
     const tip = $('#tip');
-    if (!n || n.k === 'icon') { tip.hidden = true; setPreview(null); return; }
+    if (!n) { tip.hidden = true; setPreview(null); return; }
     const it = intent(n);
     tip.innerHTML = nodeHTML(n, it && it.text);
     tip.hidden = false;
@@ -135,7 +135,7 @@
       return;
     }
     // touch: first tap shows the card + preview, the card's button acts
-    st.sel = n && n.k !== 'icon' ? n : null;
+    st.sel = n || null;
     st.view.selected = st.sel;
     card();
   }
