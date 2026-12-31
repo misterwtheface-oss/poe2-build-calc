@@ -219,6 +219,7 @@
       const slop = 14 / this.z;
       let best = null, bd = Infinity;
       const test = n => {
+        if (this.m.hidden && this.m.hidden(n)) return;
         const [nx, ny] = this.pos(n);
         const d = Math.hypot(nx - x, ny - y);
         if (d < Math.max(n.r, slop) && d < bd) { best = n; bd = d; }
@@ -339,7 +340,7 @@
       const paths = { n: new Path2D(), i: new Path2D(), a: new Path2D(), r: new Path2D() };
       for (const [a, b, arc] of edges) {
         const na = m.nodes.get(a), nb = m.nodes.get(b);
-        if (!na || !nb) continue;
+        if (!na || !nb || (m.hidden && (m.hidden(na) || m.hidden(nb)))) continue;
         const [ax, ay] = this.pos(na), [bx, by] = this.pos(nb);
         if (Math.max(ax, bx) < view.x0 || Math.min(ax, bx) > view.x1 || Math.max(ay, by) < view.y0 || Math.min(ay, by) > view.y1) continue;
         const aa = m.alloc.has(a), ab = m.alloc.has(b);
@@ -381,6 +382,7 @@
       const tiny = 138 * S * z < 9; // small frames under ~9 px: round dots, batched per colour
       const dots = tiny ? { a: new Path2D(), c: new Path2D(), big: new Path2D(), n: new Path2D() } : null;
       for (const n of nodes) {
+        if (m.hidden && m.hidden(n)) continue; // Oracle nodes until The Unseen Path (D-013)
         const [x, y] = this.pos(n);
         if (!inView(x, y, n.r * 2.5)) continue;
         const st = this.nodeState(n);

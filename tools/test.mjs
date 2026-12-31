@@ -94,5 +94,23 @@ const st0 = A.subtrees[0];
 const snb = a.nodes.get(st0.root).adj.find(id => a.pathTo(id));
 ok(snb && a.planAllocate(snb).pool === 'st' + st0.idx, `${st0.id} sub-tree uses its own pool`);
 
+// unlock conditions (D-013): Oracle nodes hidden + locked until The Unseen Path; anointment-only never on the tree
+const o = new TreeModel(P, 'passive');
+o.setClass('Druid'); o.setAsc('Druid1');
+const byName = nm => [...o.nodes.values()].find(n => n.n === nm);
+const vale = byName('Vale Dweller'), unseen = byName('The Unseen Path');
+ok(o.hidden(vale) && o.planAllocate(vale.id).reason === 'locked', 'Oracle node hidden and locked before The Unseen Path');
+ok(o.allocate(unseen.id).ok && !o.hidden(vale), 'The Unseen Path reveals the Oracle nodes');
+const oracle = [...o.nodes.values()].find(n => n.hid && o.planAllocate(n.id).ok);
+ok(oracle && o.allocate(oracle.id).ok, `Oracle node allocatable once unlocked (${oracle && oracle.n})`);
+const ogone = o.planRemove(unseen.id);
+ok(ogone && ogone.includes(oracle.id), 'removing The Unseen Path takes the Oracle nodes with it');
+o.remove(unseen.id);
+ok(!o.alloc.has(oracle.id) && o.hidden(vale), 'Oracle nodes hidden again');
+o.allocate(unseen.id); o.allocate(oracle.id); o.setAsc('Druid2');
+ok(!o.alloc.has(oracle.id), 'changing ascendancy drops Oracle nodes');
+ok(o.planAllocate(byName('Paragon').id).reason === 'anoint', 'anointment-only notable not allocatable');
+ok(o.planAllocate(byName('Path of the Renegade').id).reason === 'locked', 'Path of the Renegade needs its three unlocks');
+
 console.log(fails ? `${fails} failed` : 'all passed');
 process.exit(fails ? 1 : 0);

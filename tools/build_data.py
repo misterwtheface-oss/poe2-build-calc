@@ -175,7 +175,7 @@ def build_tree(kind, psg, P, stat_text, sh, icons, frames_needed):
     FR = table('PassiveSkillTreeNodeFrameArt')
     S = table('Stats')
     MG, MA = table('PassiveSkillMasteryGroups'), table('PassiveSkillTreeMasteryArt')
-    nodes, edges, masteries = {}, [], []
+    nodes, edges, masteries, unlock_groups = {}, [], [], set()
     roots = set(psg['roots'])
     clean = StatText.clean
     quest = {}
@@ -277,6 +277,16 @@ def build_tree(kind, psg, P, stat_text, sh, icons, frames_needed):
             e['st'] = r['AtlasSubTree']
         if r['IsRootOfAtlasTree']:
             e['atlasRoot'] = 1
+        # UnlockedBy = PassiveSkills rows that must ALL be allocated first (official web tree unlockConstraint.nodes.every);
+        # VisibleForAscendancy (Oracle) = hidden until then (The Unseen Path); D-013
+        if r['UnlockedBy']:
+            e['ul'] = [P[u]['PassiveSkillGraphId'] for u in r['UnlockedBy']]
+            e['uln'] = [clean(P[u]['Name']) for u in r['UnlockedBy']]
+            unlock_groups.add(gi)
+        if r['VisibleForAscendancy'] is not None:
+            e['hid'] = 1
+        if r['IsAnointmentOnly']:
+            e['anoint'] = 1
         nodes[nid] = e
 
     for nid, (n, gi) in info.items():
@@ -286,6 +296,8 @@ def build_tree(kind, psg, P, stat_text, sh, icons, frames_needed):
     # glow lights up when a notable / keystone of its group is allocated (official web tree recalculateMasteryAlpha)
     glows = []
     for nid, gi, art in masteries:
+        if gi in unlock_groups:  # official render(): no mastery glow in a group holding locked nodes
+            continue
         ids = [m for m, (_, g2) in info.items() if g2 == gi and m in nodes and nodes[m]['k'] in ('notable', 'keystone')]
         x, y = pos[nid]
         glows.append({'x': round(x, 1), 'y': round(y, 1), 'm': art['Id'], 'src': art['ActiveEffectImage'], 'ids': ids})

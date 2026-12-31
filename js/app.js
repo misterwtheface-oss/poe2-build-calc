@@ -72,6 +72,8 @@
     if (n.k === 'jewel' && !n.s) h += `<p class="mod">Socket a jewel here</p>`;
     if (n.ft) h += `<p class="flav">${esc(n.ft)}</p>`;
     if (n.q) h += n.q.map(l => `<p class="quest">${esc(l)}</p>`).join('');
+    if (n.uln) h += `<p class="quest">Requires ${esc(n.uln.join(', '))}</p>`;
+    if (n.anoint) h += `<p class="quest">Anointment only</p>`;
     if (plan) h += `<p class="cost">${esc(plan)}</p>`;
     return h + '</div>';
   }
@@ -88,7 +90,8 @@
     const plan = m.planAllocate(n.id, st.set);
     if (!plan.path) {
       const why = { class: 'Choose a class first', asc: 'Belongs to another ascendancy', start: 'Another class start',
-        decor: '', unreachable: m.kind === 'passive' && st.set ? 'Not connected to your tree' : 'Not connected to your tree' }[plan.reason];
+        decor: '', unreachable: 'Not connected to your tree', anoint: 'Anointment only',
+        locked: n.uln ? `Requires ${n.uln.join(', ')}` : '' }[plan.reason];
       return { text: why || 'Cannot allocate', none: true };
     }
     const where = m.kind === 'passive' && plan.pool !== 'main' ? ` (${poolLabel(plan.pool)})` : '';
@@ -215,6 +218,7 @@
     const hit = new Set();
     for (const n of m.nodes.values()) {
       if (n.a && n.a !== m.asc) continue;
+      if (m.hidden(n)) continue;
       if ((n.n || '').toLowerCase().includes(q) || (n.s || []).some(l => l.toLowerCase().includes(q))) hit.add(n.id);
     }
     st.view.match = hit; st.view.draw();

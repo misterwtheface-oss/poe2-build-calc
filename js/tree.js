@@ -36,8 +36,14 @@
     }
     classRoot() { return this.cls ? this.cls.root : null; }
 
+    // unlock conditions (D-013): every node in n.ul allocated first; Oracle nodes (hid) stay hidden until then;
+    // anointment-only notables are never allocated on the tree
+    locked(n, alloc = this.alloc) { return !!n.ul && !n.ul.every(id => alloc.has(id)); }
+    hidden(n) { return !!n.hid && this.locked(n); }
+
     // can a path for `set` run through node n (allocated or not)?
     passable(n, ctx) {
+      if (n.anoint || this.locked(n)) return false;
       if (this.kind === 'atlas') return (n.st == null ? 'atlas' : 'st' + n.st) === ctx.pool;
       if (ctx.pool === 'asc') return n.a === this.asc;
       if (n.a) return false;
@@ -97,6 +103,7 @@
       for (const nid of [...this.alloc.keys()]) if (this.nodes.get(nid).a) this.alloc.delete(nid);
       this.asc = id && this.cls && this.cls.asc.some(a => a.id === id) ? id : null;
       if (this.asc) this.alloc.set(this.ascStart.get(this.asc), 0);
+      if (this.cls) this.prune(); // nodes unlocked by the old ascendancy (Oracle) go with it
     }
 
     // ---- paths
@@ -149,6 +156,8 @@
     whyNot(target) {
       const t = this.nodes.get(target);
       if (!t) return 'decor';
+      if (t.anoint) return 'anoint';
+      if (this.locked(t)) return 'locked';
       if (this.kind === 'passive') {
         if (!this.cls) return 'class';
         if (t.a && t.a !== this.asc) return 'asc';
@@ -172,7 +181,17 @@
 
     // nodes that stay connected: main from the class root through set-0 nodes, each weapon set through set 0 + its own,
     // ascendancy from its start, atlas pools from their roots
+    // a node whose unlock condition fails once others are gone goes too (repeat until stable)
     connected(alloc = this.alloc) {
+      let keep = this.reach(alloc);
+      for (;;) {
+        const bad = [...keep].filter(id => this.locked(this.nodes.get(id), keep));
+        if (!bad.length) return keep;
+        const trial = new Map(alloc); for (const id of bad) trial.delete(id);
+        alloc = trial; keep = this.reach(alloc);
+      }
+    }
+    reach(alloc) {
       const keep = new Set();
       const walk = (start, ok) => {
         if (start == null || !alloc.has(start)) return;
