@@ -62,7 +62,8 @@ class StatText:
 
     @staticmethod
     def clean(t):
-        t = re.sub(r'\[([^\]|]+)\|([^\]]+)\]', r'\2', t or '')
+        t = re.sub(r'<\w+>\{([^{}]*)\}', r'\1', t or '')  # game markup <i>{text} / <underline>{text}
+        t = re.sub(r'\[([^\]|]+)\|([^\]]+)\]', r'\2', t)
         return re.sub(r'\[([^\]]+)\]', r'\1', t)
 
     def __init__(self, files):
@@ -174,6 +175,11 @@ def build_tree(kind, psg, P, stat_text, sh, icons, frames_needed):
     UI = table('PassiveSkillTreeUIArt')
     FR = table('PassiveSkillTreeNodeFrameArt')
     S = table('Stats')
+    # granted skills: PassiveSkills.GrantedSkill -> SkillGems.BaseItemType -> BaseItemTypes.Name, worded as the game's
+    # ClientStrings.ItemDisplayGrantedSkillNoScaling ('Grants Skill: {0}'), first line of the card (99 rows, 65 shipped)
+    SG, BI = table('SkillGems'), table('BaseItemTypes')
+    grant_fmt = next(c['Text'] for c in table('ClientStrings') if c['Id'] == 'ItemDisplayGrantedSkillNoScaling')
+    grant_fmt = re.sub(r'<\w+>\{\{\{0\}\}\}', '{0}', grant_fmt)
     MG, MA = table('PassiveSkillMasteryGroups'), table('PassiveSkillTreeMasteryArt')
     nodes, edges, masteries, unlock_groups = {}, [], [], set()
     roots = set(psg['roots'])
@@ -245,6 +251,8 @@ def build_tree(kind, psg, P, stat_text, sh, icons, frames_needed):
                 frow = ui['MultipleChoiceFrame']
         stats = [(S[s]['Id'], r[f'Stat{i + 1}Value']) for i, s in enumerate(r['Stats'][:7])]
         lines = stat_text.lines(stats)
+        if r['GrantedSkill'] is not None:
+            lines.insert(0, grant_fmt.replace('{0}', BI[SG[r['GrantedSkill']]['BaseItemType']]['Name']))
         icon = r['Icon_DDSFile']
         ik = None
         qs = quest.get(r['_index'])
