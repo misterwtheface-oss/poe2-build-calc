@@ -5,10 +5,10 @@
   const S = 0.6;                 // world units per 4K sprite pixel
   const U = 1.353 * S;           // world units per 1080p sprite pixel (4K / 1080p frame size = 138 / 102)
   const ICON_IN_FRAME = 0.72;    // icon diameter as a share of its frame
-  const GRID_SCALE = 7.2;        // world units per pixel of the passivetree_grid backdrop
   const HUB_ART = 2600;          // class illustration diameter in the hub
   const TAP_SLOP = 8;
-  const GLOW_SCALE = 1.35;       // mastery glow size = art px x 1.35 world units (official web tree renderMastery)
+  const GLOW_SCALE = 1.0;        // mastery glow size = art px in world units (D-012: official x1.35 is on a smaller copy;
+                                 // measured against the official tree's falloff, 1.35 x 0.74)
   const GLOW_MIN_Z = 0.04;       // glows load and draw from this zoom in (whole-tree view would fetch all 72 images)
   const RIM = 600;               // world units of backdrop kept around the tree's outermost nodes
   const SLACK = 0.3;             // share of the screen that may pan past the rim (room for the phone card)
@@ -270,13 +270,6 @@
     backdrop(c, view) {
       const m = this.m;
       if (m.kind === 'passive') {
-        const g = this.image('bg.passive');
-        if (ready(g)) {
-          c.globalAlpha = Math.max(0.05, Math.min(0.22, 0.22 - (this.z - 0.03) * 0.5));
-          const w = g.naturalWidth * GRID_SCALE, h = g.naturalHeight * GRID_SCALE;
-          c.drawImage(g, -w / 2, -h / 2, w, h);
-          c.globalAlpha = 1;
-        }
         const cls = m.cls && this.image(m.cls.name);
         if (cls && ready(cls)) {
           c.save(); c.beginPath(); c.arc(0, 0, HUB_ART / 2, 0, Math.PI * 2); c.clip();
@@ -300,7 +293,7 @@
       }
     }
 
-    // mastery glows behind their groups (D-011, official web tree renderMastery): art at 1.35 x its size, centred on the
+    // mastery glows behind their groups (D-011, official web tree renderMastery): art at GLOW_SCALE x its size, centred on the
     // mastery's spot; 20 % alpha until a notable / keystone of the group is allocated, then full alpha + 0.25 brighter
     glows(c, view) {
       const gl = this.m.data.glows;

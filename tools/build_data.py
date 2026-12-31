@@ -384,8 +384,7 @@ def main():
             fa.append((f'hdr.{h}.{part}', (src, box)))
     frame_rel, frame_frames = sh.sheet(fa, 'tree', 'frames', quality=92)
 
-    bg_src, bg_box = sprite('Art/2DArt/UIImages/Common/passivetree_grid', k4=False)
-    bg_rel = sh.ship(bg_src, 'tree', 'grid', box=bg_box, quality=80)
+    # no passivetree_grid backdrop: the official web tree draws a plain background (user 2026-12-30, D-012)
     abg_src, abg_box = sprite('Art/2DArt/UIImages/InGame/AtlasScreen/AtlasPassiveBackground', k4=False)
     abg_rel = sh.ship(abg_src, 'tree', 'atlas_bg', box=abg_box, quality=80)
     art = dict(glow_art)
@@ -413,7 +412,7 @@ def main():
 
     meta = {'icons': {'src': sh.ver(icon_rel), 'lo': sh.ver(icon_lo_rel), 'f': icon_frames},
             'frames': {'src': sh.ver(frame_rel), 'f': frame_frames, 'keys': frame_keys},
-            'bg': {'passive': sh.ver(bg_rel), 'atlas': sh.ver(abg_rel)},
+            'bg': {'atlas': sh.ver(abg_rel)},
             'art': {k: sh.ver(v) for k, v in art.items()}, 'lines': lines}
     os.makedirs(os.path.join(APP, 'data'), exist_ok=True)
     for kind in ('passive', 'atlas'):
@@ -421,7 +420,7 @@ def main():
             json.dump(out[kind], f, separators=(',', ':'), ensure_ascii=False)
     with open(os.path.join(APP, 'data', 'art.json'), 'w', encoding='utf-8') as f:
         json.dump(meta, f, separators=(',', ':'), ensure_ascii=False)
-    sh.check([icon_rel, icon_lo_rel, frame_rel, bg_rel, abg_rel, *art.values()])
+    sh.check([icon_rel, icon_lo_rel, frame_rel, abg_rel, *art.values()])
     sh.write_provenance()
     if sh.errors:
         print('\n'.join(sh.errors))
