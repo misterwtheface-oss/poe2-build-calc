@@ -73,7 +73,7 @@
     if (n.ft) h += `<p class="flav">${esc(n.ft)}</p>`;
     if (n.q) h += n.q.map(l => `<p class="quest">${esc(l)}</p>`).join('');
     if (n.uln) h += `<p class="quest">Requires ${esc(n.uln.join(', '))}</p>`;
-    if (n.anoint) h += `<p class="quest">Anointment only</p>`;
+    if (n.anoint) h += `<p class="quest">${esc(n.ah || 'Anointment only')}</p>`;
     if (plan) h += `<p class="cost">${esc(plan)}</p>`;
     return h + '</div>';
   }
@@ -90,7 +90,7 @@
     const plan = m.planAllocate(n.id, st.set);
     if (!plan.path) {
       const why = { class: 'Choose a class first', asc: 'Belongs to another ascendancy', start: 'Another class start',
-        decor: '', unreachable: 'Not connected to your tree', anoint: 'Anointment only',
+        decor: '', unreachable: 'Not connected to your tree', anoint: 'Not on the passive tree',
         locked: n.uln ? `Requires ${n.uln.join(', ')}` : '' }[plan.reason];
       return { text: why || 'Cannot allocate', none: true };
     }

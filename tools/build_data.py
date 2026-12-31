@@ -178,6 +178,24 @@ def build_tree(kind, psg, P, stat_text, sh, icons, frames_needed):
     nodes, edges, masteries, unlock_groups = {}, [], [], set()
     roots = set(psg['roots'])
     clean = StatText.clean
+    # how an anointment-only node is obtained (D-014): BlightCraftingResults.PassiveSkill <- BlightCraftingRecipes
+    # (three BlightCraftingItems -> BaseItemTypes.Name); Sinister sockets (PassiveJewelSlots.SinisterJewelSocket) come
+    # from the unique jewel mod unique_jewel_grants_x_voices_jewel_sockets (Mods value range, stat description text)
+    BI, BCI = table('BaseItemTypes'), table('BlightCraftingItems')
+    res_recipe = {r['BlightCraftingResult']: r['BlightCraftingItems'] for r in table('BlightCraftingRecipes')}
+    anoint_by = {}
+    for r in table('BlightCraftingResults'):
+        if r['PassiveSkill'] is not None and r['_index'] in res_recipe:
+            seq = [BI[BCI[i]['BaseItemType']]['Name'] for i in res_recipe[r['_index']]]
+            names = [(f'2 {x}' if seq.count(x) == 2 else f'3 {x}' if seq.count(x) == 3 else x) for x in dict.fromkeys(seq)]
+            if len(names) == 1:
+                names = ['', names[0]]
+            anoint_by[r['PassiveSkill']] = 'Anoint with ' + (', '.join(names[:-1]) + ' and ' if names[0] else '') + names[-1]
+    sinister = {s['Slot'] for s in table('PassiveJewelSlots') if s['SinisterJewelSocket']}
+    vs = next(i for i, x in enumerate(S) if x['Id'] == 'unique_jewel_grants_x_voices_jewel_sockets')
+    vals = [v for m in table('Mods') for k in range(1, 7) if m.get(f'Stat{k}') == vs for v in m[f'Stat{k}Value']]
+    lo, hi = min(vals), max(vals)
+    sinister_by = 'Granted by a unique jewel: ' + stat_text.lines([(S[vs]['Id'], hi)])[0].replace(str(hi), f'{lo} to {hi}', 1)
     quest = {}
     for q in table('PassiveSkillQuestStaticRewards'):
         quest.setdefault(q['PassiveSkill1'], []).append(q)
@@ -287,6 +305,9 @@ def build_tree(kind, psg, P, stat_text, sh, icons, frames_needed):
             e['hid'] = 1
         if r['IsAnointmentOnly']:
             e['anoint'] = 1
+            how = anoint_by.get(r['_index']) or (sinister_by if r['_index'] in sinister else None)
+            if how:
+                e['ah'] = how
         nodes[nid] = e
 
     for nid, (n, gi) in info.items():

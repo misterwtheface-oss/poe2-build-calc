@@ -9,6 +9,7 @@
   const TAP_SLOP = 8;
   const GLOW_SCALE = 1.0;        // mastery glow size = art px in world units (D-012: official x1.35 is on a smaller copy;
                                  // measured against the official tree's falloff, 1.35 x 0.74)
+  const ANOINT_ALPHA = 0.4;     // anointment-only nodes (not on the official tree; D-014): app styling, not game data
   const GLOW_MIN_Z = 0.04;       // glows load and draw from this zoom in (whole-tree view would fetch all 72 images)
   const RIM = 600;               // world units of backdrop kept around the tree's outermost nodes
   const SLACK = 0.3;             // share of the screen that may pan past the rim (room for the phone card)
@@ -393,18 +394,21 @@
           continue;
         }
         if (n.k === 'root') { this.drawRoot(c, n, x, y); continue; }
+        const base = n.anoint ? ANOINT_ALPHA : 1; // anointment-only: shown dimmed, never allocated on the tree (D-014)
         const fr = this.frameOf(n, st);
         const ic = n.i && this.art.icons.f[n.i];
         if (ic && ready(isheet)) {
           const d = fr ? fr[2] * S * ICON_IN_FRAME : ic[2] * S;
-          c.globalAlpha = st === 'a' ? 1 : st === 'c' ? 0.85 : 0.5;
+          c.globalAlpha = base * (st === 'a' ? 1 : st === 'c' ? 0.85 : 0.5);
           c.drawImage(isheet, ic[0] * ik, ic[1] * ik, ic[2] * ik, ic[3] * ik, x - d / 2, y - d / 2, d, d);
-          c.globalAlpha = 1;
+          c.globalAlpha = base;
         }
         if (fr && ready(frames)) {
           const w = fr[2] * S, h = fr[3] * S;
+          c.globalAlpha = base;
           c.drawImage(frames, fr[0], fr[1], fr[2], fr[3], x - w / 2, y - h / 2, w, h);
         }
+        c.globalAlpha = 1;
         if (this.match && this.match.has(n.id)) {
           c.strokeStyle = '#ffd86a'; c.lineWidth = Math.max(6, 2.5 / z);
           c.beginPath(); c.arc(x, y, n.r * 1.25, 0, Math.PI * 2); c.stroke();

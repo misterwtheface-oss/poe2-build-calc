@@ -110,6 +110,7 @@ ok(!o.alloc.has(oracle.id) && o.hidden(vale), 'Oracle nodes hidden again');
 o.allocate(unseen.id); o.allocate(oracle.id); o.setAsc('Druid2');
 ok(!o.alloc.has(oracle.id), 'changing ascendancy drops Oracle nodes');
 ok(o.planAllocate(byName('Paragon').id).reason === 'anoint', 'anointment-only notable not allocatable');
+ok(/^Anoint with .+ and .+/.test(byName('Paragon').ah), 'anointment-only notable says how it is obtained');
 ok(o.planAllocate(byName('Path of the Renegade').id).reason === 'locked', 'Path of the Renegade needs its three unlocks');
 
 console.log(fails ? `${fails} failed` : 'all passed');
