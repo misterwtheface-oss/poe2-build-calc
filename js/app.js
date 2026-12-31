@@ -179,7 +179,6 @@
     }
     $('#pts').innerHTML = chips.join('');
     $('#ascBtn').hidden = !(m.kind === 'passive' && m.asc);
-    $('#ascBtn').textContent = st.view.ascOpen ? 'Close ascendancy' : 'Open ascendancy';
     st.view.draw();
   }
 
@@ -196,8 +195,8 @@
         <div class="row"><span>Spend points on</span><div class="seg" id="fSet">${['Main tree', 'Set I', 'Set II'].map((t, i) => `<button data-set="${i}"${st.set === i ? ' class="on"' : ''}>${t}</button>`).join('')}</div></div>
         <label>Find passives <input id="fFind" type="search" placeholder="Name or stat" value="${esc(st.find || '')}"></label>
         <button id="fReset" class="danger wide">Reset passive tree</button>`;
-      $('#fCls').onchange = e => { m.setClass(e.target.value); st.view.ascOpen = false; after(true); };
-      $('#fAsc').onchange = e => { m.setAsc(e.target.value || null); st.view.ascOpen = false; after(true); };
+      $('#fCls').onchange = e => { m.setClass(e.target.value); after(true); };
+      $('#fAsc').onchange = e => { m.setAsc(e.target.value || null); after(true); };
       $('#fLvl').onchange = e => { m.level = Math.min(100, Math.max(1, +e.target.value || 1)); e.target.value = m.level; after(); };
       $('#fQ').onchange = e => { m.quests = e.target.checked; after(); };
       $('#fSet').onclick = e => { const b = e.target.closest('button'); if (!b) return; st.set = +b.dataset.set; after(true); };
@@ -229,13 +228,12 @@
     st.tree = t; st.sel = null; $('#card').hidden = true; $('#tip').hidden = true;
     document.querySelectorAll('.seg [data-tree]').forEach(b => b.classList.toggle('on', b.dataset.tree === t));
     document.body.dataset.tree = t;
-    st.view.ascOpen = false; st.view.preview = null; st.view.selected = null;
+    st.view.preview = null; st.view.selected = null;
     st.view.setModel(model());
     if (st.cam) { const [x, y, z] = st.cam; Object.assign(st.view, { wx: x, wy: y, z, fitted: true }); st.cam = null; st.view.draw(); }
-    if (st.openAsc && model().asc) { st.view.ascOpen = true; st.view.fit(); st.openAsc = false; }
+    if (st.openAsc && model().asc) { st.view.focusAsc(); st.openAsc = false; }
     if (st.focus && model().nodes.has(st.focus)) { // #n=<node id>: centre on a node and open its card
       const n = model().nodes.get(st.focus); st.focus = null;
-      if (n.a && n.a === model().asc) st.view.ascOpen = true;
       st.view.centerOn(n, Math.max(st.view.z, 0.35)); st.sel = n; st.view.selected = n; setTimeout(card, 0);
     }
     find(st.find || '');
@@ -246,7 +244,7 @@
     document.querySelectorAll('.seg [data-tree]').forEach(b => { b.onclick = () => switchTree(b.dataset.tree); });
     $('#buildBtn').onclick = () => { const p = $('#panel'); p.hidden = !p.hidden; $('#buildBtn').classList.toggle('on', !p.hidden); };
     $('#panelClose').onclick = () => { $('#panel').hidden = true; $('#buildBtn').classList.remove('on'); };
-    $('#ascBtn').onclick = () => { st.view.ascOpen = !st.view.ascOpen; st.view.fit(); st.sel = null; card(); points(); };
+    $('#ascBtn').onclick = () => st.view.focusAsc();
     $('#fitBtn').onclick = () => st.view.fit();
     $('#card .go').onclick = () => { if (st.sel) { act(st.sel); card(); } };
     $('#card .x').onclick = () => { st.sel = null; st.view.selected = null; card(); };

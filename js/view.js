@@ -26,7 +26,6 @@
       this.images = {};
       this.z = 0.02; this.wx = 0; this.wy = 0;
       this.hover = null; this.preview = null; this.match = null;
-      this.ascOpen = false;
       this.lineStyle = this.lineStyles(art.lines.passive);
       this.bindInput();
       new ResizeObserver(() => this.resize()).observe(canvas.parentElement);
@@ -65,7 +64,8 @@
       this.fit();
     }
 
-    // ascendancy nodes live far outside the tree; the overlay draws the chosen one centred on the hub
+    // ascendancy nodes live far outside the tree; the chosen one is drawn in the hub at true scale, its box centred on
+    // the hub (D-017: the largest reaches 1,487 units, the innermost main nodes sit from 1,613)
     ascOffset(id) {
       if (!this.ascBox) {
         this.ascBox = {};
@@ -115,7 +115,8 @@
       this.W = p.clientWidth; this.H = p.clientHeight; this.dpr = dpr;
       this.cv.width = Math.round(this.W * dpr); this.cv.height = Math.round(this.H * dpr);
       this.cv.style.width = this.W + 'px'; this.cv.style.height = this.H + 'px';
-      if (!this.fitted && this.m) this.fit();
+      if (this.ascPending) this.focusAsc();
+      else if (!this.fitted && this.m) this.fit();
       this.draw();
     }
     fit() {
@@ -125,14 +126,17 @@
       this.wx = (b.x0 + b.x1) / 2; this.wy = (b.y0 + b.y1) / 2;
       this.fitted = true; this.draw();
     }
-    ascFitBox() {
-      const o = this.ascOffset(this.m.asc);
-      const h = Math.max(o.w, o.h) / 2 + 300;
-      return { x0: -h, y0: -h, x1: h, y1: h };
+    // camera onto the hub: the chosen ascendancy fitted with a rim
+    focusAsc() {
+      if (!this.m || !this.m.asc) return;
+      if (!this.W) { this.ascPending = true; return; }
+      this.ascPending = false;
+      const o = this.ascOffset(this.m.asc), h = Math.max(o.w, o.h) / 2 + 150;
+      this.wx = 0; this.wy = 0; this.z = Math.min(this.W, this.H) / (2 * h); this.fitted = true; this.draw();
     }
-    // camera bounds: the tree (or the open ascendancy) plus a rim; zoom stops at Show all, panning keeps the tree in view
+    // camera bounds: the tree plus a rim; zoom stops at Show all, panning keeps the tree in view
     box() {
-      const b = this.ascOpen ? this.ascFitBox() : this.bounds;
+      const b = this.bounds;
       return { x0: b.x0 - RIM, y0: b.y0 - RIM, x1: b.x1 + RIM, y1: b.y1 + RIM };
     }
     zMin() { const b = this.box(); return Math.min(this.W / (b.x1 - b.x0), this.H / (b.y1 - b.y0)); }
@@ -224,10 +228,7 @@
         const d = Math.hypot(nx - x, ny - y);
         if (d < Math.max(n.r, slop) && d < bd) { best = n; bd = d; }
       };
-      if (this.ascOpen && this.m.asc) {
-        for (const n of this.m.nodes.values()) if (n.a === this.m.asc) test(n);
-        return best;
-      }
+      if (this.m.asc) for (const n of this.m.nodes.values()) if (n.a === this.m.asc) test(n);
       const gx = Math.floor(x / 500), gy = Math.floor(y / 500);
       for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const n of this.grid.get(`${gx + i},${gy + j}`) || []) test(n);
       return best;
@@ -253,25 +254,17 @@
 
       this.backdrop(c, view);
       this.glows(c, view);
-      const nodes = [...m.nodes.values()].filter(n => !n.a);
-      this.layer(c, nodes, view, m.data.edges.filter(e => { const a = m.nodes.get(e[0]), b = m.nodes.get(e[1]); return a && b && !a.a && !b.a; }));
-      if (this.ascOpen && m.asc) {
-        c.save(); c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-        c.fillStyle = 'rgba(0,0,0,0.72)'; c.fillRect(0, 0, this.W, this.H); c.restore();
-        const o = this.ascOffset(m.asc);
-        const art = this.image(m.asc);
-        const d = Math.max(o.w, o.h) * 1.25;
-        if (ready(art)) c.drawImage(art, -d / 2, -d / 2, d, d);
-        const an = [...m.nodes.values()].filter(n => n.a === m.asc);
-        const ids = new Set(an.map(n => n.id));
-        this.layer(c, an, { x0: -1e9, y0: -1e9, x1: 1e9, y1: 1e9 }, m.data.edges.filter(e => ids.has(e[0]) && ids.has(e[1])));
-      }
+      const shown = n => n && (!n.a || n.a === m.asc);
+      const nodes = [...m.nodes.values()].filter(shown);
+      // links inside the main tree or inside the chosen ascendancy; the graph's ascendancy-start to class-start link stays hidden
+      this.layer(c, nodes, view, m.data.edges.filter(e => { const a = m.nodes.get(e[0]), b = m.nodes.get(e[1]); return shown(a) && shown(b) && !a.a === !b.a; }));
     }
 
     backdrop(c, view) {
       const m = this.m;
       if (m.kind === 'passive') {
-        const cls = m.cls && this.image(m.cls.name);
+        // the hub shows the class illustration, replaced by the ascendancy's once one is chosen (same 1500 px round art)
+        const cls = m.cls && this.image(m.asc || m.cls.name);
         if (cls && ready(cls)) {
           c.save(); c.beginPath(); c.arc(0, 0, HUB_ART / 2, 0, Math.PI * 2); c.clip();
           c.drawImage(cls, -HUB_ART / 2, -HUB_ART / 2, HUB_ART, HUB_ART); c.restore();
