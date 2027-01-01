@@ -255,7 +255,7 @@
         <label class="chk"><input id="fQ" type="checkbox"${m.quests ? ' checked' : ''}> Count campaign quest points</label>
         <div class="row"><span>Spend points on</span><div class="seg" id="fSet">${['Main tree', 'Set I', 'Set II'].map((t, i) => `<button data-set="${i}"${st.set === i ? ' class="on"' : ''}>${t}</button>`).join('')}</div></div>
         <label>Find passives <input id="fFind" type="search" placeholder="Name or stat" value="${esc(st.find || '')}"></label>
-        <button id="fReset" class="danger wide">Reset passive tree</button>`;
+        <button id="fReset" class="btn danger wide">Reset passive tree</button>`;
       $('#fCls').onchange = e => { m.setClass(e.target.value); after(true); };
       $('#fAsc').onchange = e => { m.setAsc(e.target.value || null); after(true); };
       $('#fQ').onchange = e => { m.quests = e.target.checked; after(); };
@@ -264,7 +264,7 @@
       const pools = m.pools();
       p.innerHTML = pools.map(pl => `<label>${esc(poolLabel(pl))} point limit <input data-cap="${pl}" type="number" min="0" inputmode="numeric" placeholder="No limit" value="${m.caps[pl] ?? ''}"></label>`).join('') +
         `<label>Find passives <input id="fFind" type="search" placeholder="Name or stat" value="${esc(st.find || '')}"></label>
-        <button id="fReset" class="danger wide">Reset atlas tree</button>`;
+        <button id="fReset" class="btn danger wide">Reset atlas tree</button>`;
       p.querySelectorAll('[data-cap]').forEach(i => { i.onchange = e => { const v = e.target.value; m.caps[i.dataset.cap] = v === '' ? null : Math.max(0, +v); after(); }; });
     }
     $('#fFind').oninput = e => find(e.target.value);
@@ -293,7 +293,7 @@
     const sk = t === 'skills', eq = t === 'equip', other = sk || eq;
     st.tree = other ? 'passive' : t;
     st.sel = null; $('#card').hidden = true; $('#tip').hidden = true;
-    document.querySelectorAll('.seg [data-tree]').forEach(b => b.classList.toggle('on', b.dataset.tree === t));
+    document.querySelectorAll('.tabs [data-tree]').forEach(b => b.classList.toggle('on', b.dataset.tree === t));
     document.body.dataset.tree = t;
     $('#skills').hidden = !sk; $('#equip').hidden = !eq; $('#stage').hidden = other;
     if (other) {
@@ -317,7 +317,7 @@
   }
 
   function bindUI() {
-    document.querySelectorAll('.seg [data-tree]').forEach(b => { b.onclick = () => switchTree(b.dataset.tree); });
+    document.querySelectorAll('.tabs [data-tree]').forEach(b => { b.onclick = () => switchTree(b.dataset.tree); });
     $('#buildBtn').onclick = () => { const p = $('#panel'); p.hidden = !p.hidden; $('#buildBtn').classList.toggle('on', !p.hidden); };
     $('#panelClose').onclick = () => { $('#panel').hidden = true; $('#buildBtn').classList.remove('on'); };
     $('#ascBtn').onclick = () => st.view.focusAsc();

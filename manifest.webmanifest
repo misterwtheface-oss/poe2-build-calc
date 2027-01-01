@@ -6,8 +6,8 @@
   "name": "PoE2 Build Calc",
   "short_name": "PoE2 Calc",
   "description": "Plan Path of Exile 2 builds: passive and atlas trees, skill gems and items.",
-  "background_color": "#0b0907",
-  "theme_color": "#0b0907",
+  "background_color": "#0a0a0a",
+  "theme_color": "#000000",
   "icons": [
     {
       "src": "assets/app/icon-192.png?v=58db23d0",

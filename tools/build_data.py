@@ -403,7 +403,7 @@ def build_install():
     write_install(APP, src, {
         "name": "PoE2 Build Calc", "short_name": "PoE2 Calc",
         "description": "Plan Path of Exile 2 builds: passive and atlas trees, skill gems and items.",
-        "background_color": "#0b0907", "theme_color": "#0b0907"}, field=(11, 9, 7))
+        "background_color": "#0a0a0a", "theme_color": "#000000"}, field=(11, 9, 7))
 
 
 def main():
