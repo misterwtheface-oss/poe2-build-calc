@@ -277,12 +277,15 @@
     st.view.draw();
   }
 
-  // header button + panel title: "Class - Ascendancy" (the class alone before an ascendancy is chosen)
+  // header button: class over ascendancy on two lines, long ascendancy names shortened (drops "of ...", Gemling
+  // Legionnaire -> Gemling) so the points keep their room; panel title: "Class - Ascendancy" in full
+  const shortAsc = n => (n === 'Gemling Legionnaire' ? 'Gemling' : n.replace(/ of .*$/, ''));
   function buildLabel() {
     const m = st.models.passive, a = m.asc && m.cls && m.cls.asc.find(x => x.id === m.asc);
-    const t = m.cls ? m.cls.name + (a ? ' - ' + a.name : '') : 'Choose class';
-    $('#buildBtn').textContent = t;
-    $('#panel .phead b').textContent = st.tree === 'atlas' ? 'Atlas' : t;
+    const t = n => (m.cls ? m.cls.name + (a ? ' - ' + n : '') : 'Choose class');
+    $('#buildBtn').innerHTML = m.cls ? `<b>${esc(m.cls.name)}</b>${a ? `<small>${esc(shortAsc(a.name))}</small>` : ''}` : 'Choose class';
+    $('#buildBtn').setAttribute('aria-label', t(a && a.name));
+    $('#panel .phead b').textContent = st.tree === 'atlas' ? 'Atlas' : t(a && a.name);
   }
 
   // ---- build panel

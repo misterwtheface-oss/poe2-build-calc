@@ -56,8 +56,12 @@ input, textarea { -webkit-user-select: text; user-select: text; }
 .pt .s { display: none; }
 @media (max-width: 520px) { .pt .l { display: none; } .pt .s { display: inline; } }
 .pt.over b { color: var(--bad); }
-#buildBtn { flex: 0 1 auto; min-width: 0; max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-radius: 999px; background: transparent; border-color: var(--line); padding: 6px 14px; }
+#buildBtn { flex: 0 1 auto; min-width: 0; max-width: 45%; display: grid; justify-items: center; line-height: 1.15; white-space: nowrap; border-radius: 999px; background: transparent; border-color: var(--line); padding: 3px 14px; }
 #buildBtn.on { background: var(--sel); }
+#buildBtn b, #buildBtn small { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+#buildBtn b { font-weight: 600; font-size: 13px; }
+#buildBtn small { color: var(--dim); font-size: 11px; }
+@media (max-width: 360px) { .pts { gap: 9px; } .bar { gap: 6px; } #buildBtn { padding: 3px 9px; } }
 
 /* bottom tabs: idle dim, active bright with the mark under it */
 .tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; display: flex; height: var(--bot); padding-bottom: env(safe-area-inset-bottom); background: #000; }
