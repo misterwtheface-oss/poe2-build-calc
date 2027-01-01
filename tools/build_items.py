@@ -262,8 +262,7 @@ def build(B, sh, gems_shipped):
             panel.append((f'hdr.{rid}.{part}', B.sprite(ui + f['hdr'] + part, k4=False)))
         panel.append((f'sep.{rid}', B.sprite(f['sep'], k4=False)))
     for k in ('InventoryPanel/InventoryPanelWeaponSwap1Active', 'InventoryPanel/InventoryPanelWeaponSwap1Inactive',
-              'InventoryPanel/InventoryPanelWeaponSwap2Active', 'InventoryPanel/InventoryPanelWeaponSwap2Inactive',
-              'InventoryPanel/TabInventoryActive', 'InventoryPanel/TabInventoryInactive'):
+              'InventoryPanel/InventoryPanelWeaponSwap2Active', 'InventoryPanel/InventoryPanelWeaponSwap2Inactive'):
         panel.append((k.split('/')[-1], B.sprite(ui + k, k4=False)))
     # flask + charm frames of the inventory panel (4K art, drawn at their 1x size)
     for k in ('InventoryPanelPotionLifeLeft', 'InventoryPanelPotionManaRight', 'InventoryPanelCharmSlots3x1', 'InventoryPanelCharmBlocker'):

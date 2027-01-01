@@ -12,7 +12,6 @@
   class SkillsUI {
     constructor(ctx) {
       this.ctx = ctx; // {gems: GemModel, tree: () => TreeModel, save, toast, data}
-      this.tab = 1;
       this.sheets = null;
     }
     get gm() { return this.ctx.gems; }
@@ -73,8 +72,6 @@
       // the game's panel (GEM-10): SkillPanelFrame (969 wide, plaque 30-138, border 42 / 41, foot 19) over the
       // SkillGemPanelBG parchment; cards (839 wide) centred in the frame's opening; --u = panel width / 969
       const P = Math.min(this.el.clientWidth - 8, 700), u = P / 969;
-      const tabs = this.txt.tabs.map((t, i) => `<button class="sk-tab${this.tab === i ? ' on' : ''}" data-tab="${i}"
-        style="${this.spr('panel', this.tab === i ? 'TabInventoryActive' : 'TabInventoryInactive', 279, 54)}">${esc(t)}</button>`).join('');
       const capTxt = ['Str', 'Dex', 'Int'].map((a, j) => `<b class="${st.over[j] ? 'bad' : ''}">${a}</b> (${st.used[j]}/${st.cap[j]})`).join(', ');
       const kal = st.kal ? ` · <span class="${st.kal > st.kalMax ? 'bad' : ''}">Kalguuran (${st.kal}/${st.kalMax})</span>` : '';
       const un = this.ctx.tree().unpicked();
@@ -82,16 +79,12 @@
       let h = `<div class="sk-panel" style="--u:${u}px;width:${P}px;--frame:url(${pb.frame});--bgt:url(${pb.bg_top});--bgf:url(${pb.bg_fill});--bgb:url(${pb.bg_bottom})">
         <div class="sk-title">${esc(this.txt.title)}</div>
         <div class="sk-col">
-        <div class="sk-tabs">${tabs}</div>
         <div class="sk-head"><div>${esc(this.txt.cap)}</div><div>${capTxt}${kal}</div>
           <div class="sk-attr">Level ${lvl} · Str ${attrs[0]} · Dex ${attrs[1]} · Int ${attrs[2]}${un ? ` · <span class="bad">${un} attribute node${un > 1 ? 's' : ''} unassigned</span>` : ''}</div></div>`;
-      if (this.tab === 2) h += this.supportList();
-      else {
-        const list = gm.skills.map((s, i) => [s, i]).filter(([s]) => !!gm.gem(s.g).b === (this.tab === 0));
-        h += list.map(([s, i]) => this.card(s, i, lvl, attrs)).join('');
-        h += `<button class="btn wide sk-add" data-add="1">${this.tab === 0 ? 'Add buff gem' : 'Add skill gem'}</button>`;
-      }
-      h += `<button class="btn wide sk-add" data-browse="1">${['Browse buff gems', 'Browse skill gems', 'Browse support gems'][this.tab]}</button>`;
+      // one list, as in the game: skill and Spirit (buff) gems together; supports sit in each card's small sockets
+      h += gm.skills.map((s, i) => this.card(s, i, lvl, attrs)).join('');
+      h += `<button class="btn wide sk-add" data-add="1">Add skill gem</button>`;
+      h += `<button class="btn wide sk-add" data-browse="1">Browse gems</button>`;
       this.el.innerHTML = h + '</div></div>';
     }
     card(s, i, lvl, attrs) {
@@ -135,23 +128,6 @@
       }
       return h + '</div>';
     }
-    // Support Gems tab: one strip per socketed support (SkillPanelBasicAttack art: icon square at 77-137, text in the
-    // middle, the right box 578-760 holds the count of skills using it)
-    supportList() {
-      const gm = this.gm, used = new Map(), lvl = this.level(), attrs = this.attrs();
-      for (const s of gm.skills) for (const r of s.sup) if (r != null) { if (!used.has(r)) used.set(r, []); used.get(r).push(gm.gem(s.g).n); }
-      if (!used.size) return `<p class="sk-empty">No support gems socketed yet. Tap an empty support socket on a skill.</p>`;
-      return [...used].sort((a, b) => gm.gem(a[0]).n.localeCompare(gm.gem(b[0]).n)).map(([r, on]) => {
-        const p = gm.gem(r), bad = gm.unmet(r, 1, lvl, attrs).length > 0;
-        return `<button class="sk-srow" data-tip="${r}" aria-label="${esc(p.n)}" style="height:calc(var(--u)*79)">
-          <i style="${this.at(0, 0, this.spr('panel', 'SkillPanelBasicAttack', 839, 79))}"></i>
-          <i style="${this.mid(107, 40, 56, 56, this.spr('panel', 'SkillPanelSocketSupport' + (COLOUR[p.c] || 'White'), 56, 56))}"></i>
-          <i style="${this.mid(107, 40, 44, 44, this.icon(p, 44))}"></i>
-          <span class="sk-sname" style="${this.at(160, 0, 'width:calc(var(--u)*405);height:calc(var(--u)*79)')}"><b class="${bad ? 'bad' : ''}">${esc(p.n)}</b><em>${esc(on.join(', '))}</em></span>
-          <span class="sk-scount" style="${this.at(578, 0, 'width:calc(var(--u)*182);height:calc(var(--u)*79)')}">${on.length} skill${on.length > 1 ? 's' : ''}</span></button>`;
-      }).join('');
-    }
-
     // ---- gem tooltip (GEM-6): the game's item tooltip layout at one gem level
     async tipHTML(row, lvl, opts = {}) {
       await this.load();
@@ -204,8 +180,7 @@
         const b = e.target.closest('button,[data-g]');
         if (!b) return;
         const d = b.dataset;
-        if (d.tab) { this.tab = +d.tab; this.render(); }
-        else if (d.add) this.pickSkill();
+        if (d.add) this.pickSkill();
         else if (d.browse) this.browse();
         else if (d.fold) { const s = this.gm.skills[+d.fold]; s.shut = !s.shut; this.changed(); }
         else if (d.gem) this.openSkill(+d.gem);
@@ -391,17 +366,17 @@
     browse() {
       const rows = [...this.gm.gems.values()].filter(g => g.it || g.i).sort((a, b) => a.n.localeCompare(b.n))
         .map(g => ({ row: g.row, g, sub: (g.t || []).filter(t => t !== 'Support').join(', ') }));
-      this.gemPicker('Browse gems', rows, row => this.openGem(row), ['buff', 'skill', 'support'][this.tab]);
+      this.gemPicker('Browse gems', rows, row => this.openGem(row));
     },
     pickSkill() {
-      const gm = this.gm, lvl = this.level(), attrs = this.attrs(), buff = this.tab === 0;
-      const rows = [...gm.gems.values()].filter(g => g.k !== 's' && !!g.b === buff && (g.it || g.i))
+      const gm = this.gm, lvl = this.level(), attrs = this.attrs();
+      const rows = [...gm.gems.values()].filter(g => g.k !== 's' && (g.it || g.i))
         .sort((a, b) => a.n.localeCompare(b.n))
         .map(g => {
           const L = gm.bestLevel(g, lvl, attrs), un = gm.unmet(g.row, L, lvl, attrs);
           return { row: g.row, g, sub: `${(g.t || []).join(', ')} · level ${L}`, warn: un.length ? 'Requires ' + un.join(', ') : '' };
         });
-      this.gemPicker(buff ? 'Add buff gem' : 'Add skill gem', rows, row => {
+      this.gemPicker('Add skill gem', rows, row => {
         gm.add(row, this.level(), this.attrs()); this.closePicker(); this.changed();
       });
     },

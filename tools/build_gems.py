@@ -262,10 +262,8 @@ def build(B, sh, passive):
                   'SkillPanelSocketSupportRed', 'SkillPanelSocketSupportGreen', 'SkillPanelSocketSupportBlue',
                   'SkillPanelSocketSupportWhite', 'SkillPanelGemSupportCollapseRed', 'SkillPanelGemSupportCollapseGreen',
                   'SkillPanelGemSupportCollapseBlue', 'SkillPanelGemSupportCollapseWhite', 'SkillPanelAscendancyIcon',
-                  'SkillPanelItemIcon', 'SkillPanelAmountBg', 'SkillPanelBasicAttack', 'InfoArrow', 'InfoArrowHover']
+                  'SkillPanelItemIcon', 'InfoArrow', 'InfoArrowHover']
     pa = [(k, B.sprite('Art/2DArt/UIImages/InGame/SkillPanel/' + k, k4=False)) for k in panel_keys]
-    pa += [(k, B.sprite('Art/2DArt/UIImages/InGame/InventoryPanel/' + k, k4=False))
-           for k in ('TabInventoryActive', 'TabInventoryInactive')]
     pa += [(f'hdr.Gem.{p}', B.sprite(f'Art/2DArt/UIImages/InGame/ItemsHeaderGem{p}', k4=False)) for p in ('Left', 'Middle', 'Right')]
     pa_rel, pa_frames = sh.sheet(pa, 'gems', 'panel', quality=90)
     # the panel itself (GEM-10): frame (title plaque + border, open middle) over the parchment backdrop (top / fill /
@@ -293,10 +291,9 @@ def build(B, sh, passive):
         rows_ = {g for e in es for g in e['gems']}
         if all(e['confident'] for e in es) and len(rows_) == 1 and next(iter(rows_)) in gems and len(nm) > 3:
             refs[nm] = next(iter(rows_))
-    # panel wording (ClientStrings); 'Buff Gems' is not in ClientStrings: taken from the user's in-game shot (provisional)
+    # panel wording (ClientStrings)
     txt = {'title': CS['SkillGemPanelTitle'], 'cap': CS['SupportGemCountString'].splitlines()[0],
-           'level': CS['SkillGemPanelSkillGemEntryLevelLabel'], 'req': CS['ItemRequirementsLabel'].strip(),
-           'tabs': ['Buff Gems', CS['SkillCraftingWindow'], CS['SupportCraftingWindow']]}
+           'level': CS['SkillGemPanelSkillGemEntryLevelLabel'], 'req': CS['ItemRequirementsLabel'].strip()}
     meta = {'gems': gems, 'refs': refs, 'txt': txt, 'perSupport': per_support, 'kal': kal, 'grantedSockets': sockets_by_level,
             'families': {i: f['Text'] for i, f in enumerate(FAM)}, 'attrOpt': attr_opt,
             'art': {'icons': {'src': sh.ver(ic_rel), 'f': ic_frames}, 'items': {'src': sh.ver(it_rel), 'f': it_frames},

@@ -92,9 +92,6 @@ body.card-open .float { display: none; }
 .sk-title { position: absolute; z-index: 3; left: 0; right: 0; top: calc(var(--u) * 30); height: calc(var(--u) * 108); display: flex; align-items: center; justify-content: center;
   color: #e3cfa2; font-size: max(14px, calc(var(--u) * 34)); letter-spacing: 0.06em; text-transform: uppercase; }
 .sk-col { position: relative; z-index: 1; width: calc(var(--u) * 839); margin: 0 auto; display: grid; gap: calc(var(--u) * 14); }
-.sk-tabs { display: flex; justify-content: space-between; }
-.sk-tab { border: 0; cursor: pointer; color: #b9a983; font-size: max(11px, calc(var(--u) * 24)); font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; padding: 0; }
-.sk-tab.on { color: #f0dcb0; }
 .sk-head { text-align: center; color: #c8b68e; padding: 2px 8px; font-size: 13px; text-shadow: 0 1px 2px #000; }
 .sk-head b { font-weight: 600; }
 .sk-attr { color: var(--dim); font-size: 12px; margin-top: 2px; }
@@ -110,12 +107,7 @@ body.card-open .float { display: none; }
 .sk-sup.bad { box-shadow: 0 0 0 2px var(--bad); }
 .sk-add { margin-top: 4px; color: var(--gold); }
 .sk-empty { color: var(--dim); text-align: center; padding: 20px 8px; }
-.sk-srow { position: relative; width: 100%; border: 0; padding: 0; background: transparent; cursor: pointer; color: var(--text); text-align: left; }
-.sk-srow > i { display: block; pointer-events: none; }
-.sk-sname { display: flex; flex-direction: column; justify-content: center; min-width: 0; font-size: max(12px, calc(var(--u) * 26)); }
-.sk-sname b { font-weight: 600; color: #e6d7b5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.sk-sname em, .prow em { font-style: normal; color: var(--dim); font-size: max(11px, calc(var(--u) * 22)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.sk-scount { display: flex; align-items: center; justify-content: center; color: #c8b68e; font-size: max(11px, calc(var(--u) * 24)); }
+.prow em { font-style: normal; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .prow { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; background: #14110c; border: 1px solid #2a241a; border-radius: 4px; padding: 6px 8px; cursor: pointer; color: var(--text); }
 .prow i { position: relative; flex: none; display: block; border-radius: 50%; }
 .prow span { display: grid; min-width: 0; }
