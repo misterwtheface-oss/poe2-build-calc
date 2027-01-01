@@ -35,6 +35,11 @@ ORBIT_RADII = [0, 82, 164, 334, 488, 657, 839, 250, 1076, 1320]
 EXE_RADII_OFFSET = 0x3b6c020
 SPECIAL_ARC = 2147483647
 FORCE = '--force' in sys.argv
+# Spirit total / reservation stats shipped as numbers on passive nodes ('sx'; extract 35_life_mana_es_w2 spirit,
+# spirit_reservation; js/gems.js spirit())
+SPIRIT_STATS = {'base_spirit', 'spirit_+%', 'base_spirit_reservation_efficiency_+%', 'keystone_lord_of_the_wilds',
+                'keystone_darkness', 'tactician_spirit_reservation_+%_final_for_permanent_buffs',
+                *(f'reservation_efficiency_+%_of_{k}_skills' for k in ('herald', 'minion', 'meta', 'companion', 'non_minion'))}
 
 
 def table(name):
@@ -331,6 +336,7 @@ def build_tree(kind, psg, P, stat_text, sh, icons, frames_needed):
                 if sid == key:
                     for j in idx:
                         ap[j] += v
+        sx = {sid: v for sid, v in stats if sid in SPIRIT_STATS}
         icon = r['Icon_DDSFile']
         ik = None
         qs = quest.get(r['_index'])
@@ -369,6 +375,8 @@ def build_tree(kind, psg, P, stat_text, sh, icons, frames_needed):
             e['at'] = at
         if any(ap):
             e['ap'] = ap
+        if sx:
+            e['sx'] = sx
         if r['GrantedSkill'] is not None and kind == 'passive':
             e['gs'] = r['GrantedSkill']
         if r['IsMultipleChoiceOption']:

@@ -103,16 +103,65 @@ def build(B, sh, passive):
     def num(v):
         return ('%.2f' % v).rstrip('0').rstrip('.')
 
-    def tooltip(row, ge, kind, level_range):
-        a = AS[ge['ActiveSkill']] if ge['ActiveSkill'] is not None else None
+    # Command gems (Djinn, Squire) grant the generic ActiveSkill command_minion: their stat set's constant
+    # command_minion_skill_index_offset = N picks the commanded skill, MonsterVarieties[minion].GrantedEffects[N]. No column
+    # links the minion type to its monster row: the row whose effect N is named like the gem is the one (Djinn); the Squire's
+    # monster row lists no skills, its effects follow the gem's effect id (CommandSquireLeapSlamPlayer -> LeapSlamSquire).
+    MV = table('MonsterVarieties')
+    ge_by_id = {g_['Id']: g_ for g_ in GR}
+
+    def command_target(ge, name):
+        if ge['ActiveSkill'] is None or not (AS[ge['ActiveSkill']]['Id'] or '').startswith('command_minion'):
+            return None
+        s = GSS[ge['StatSet']]
+        off = dict(zip((ST[i]['Id'] for i in s['ConstantStats']), s['ConstantStatsValues'])).get('command_minion_skill_index_offset')
+        if off is None:
+            return None
+        for mv in MV:
+            ges = mv['GrantedEffects'] or []
+            if off < len(ges):
+                t = GR[ges[off]]
+                if t['ActiveSkill'] is not None and AS[t['ActiveSkill']]['DisplayedName'] == name:
+                    return t
+        mm = re.fullmatch(r'Command([A-Z][a-z]+)(\w+)Player', ge['Id'])
+        return ge_by_id.get(mm.group(2) + mm.group(1)) if mm else None
+
+    def effect_lines(ge, L, a=None):
+        # stat lines per stat set of one granted effect at level L (no row at L: level 1, as the commanded minion skills)
+        a = a or (AS[ge['ActiveSkill']] if ge['ActiveSkill'] is not None else None)
         base_sd = a['StatDescription'] if a else 'Data/StatDescriptions/gem_stat_descriptions.csd'
-        sets = [ge['StatSet']] + list(ge['AdditionalStatSets'] or [])
+        out = []
+        for k, ss in enumerate([ge['StatSet']] + list(ge['AdditionalStatSets'] or [])):
+            path = base_sd.replace('statset_0', f'statset_{k}') if a else base_sd
+            stats, r = set_stats(ss, L)
+            if r is None and L != 1:
+                stats, r = set_stats(ss, 1)
+            lines = renderer([path, 'Data/StatDescriptions/skill_stat_descriptions.csd',
+                              'Data/StatDescriptions/gem_stat_descriptions.csd']).lines(stats)
+            if r and r['SpellCritChance']:
+                lines.insert(0, f"Critical Hit Chance: {num(r['SpellCritChance'] / 100)}%")
+            lab = LBL[GSS[ss]['Label']] if GSS[ss]['Label'] is not None else None
+            out.append((k, r, lab, lines))
+        return out
+
+    def tooltip(row, ge, kind, level_range):
+        name = BIT[SG[row]['BaseItemType']]['Name']
+        sge = command_target(ge, name) or ge  # the effect whose description and stat lines the tooltip shows
+        a = AS[sge['ActiveSkill']] if sge['ActiveSkill'] is not None else None
         tip = {'lv': {}}
         if a and a['Description']:
             tip['d'] = B.StatText.keep(a['Description'])
         e = GE[SG[row]['GemEffects'][0]]
         if kind == 's' and e['SupportText']:
             tip['d'] = B.StatText.keep(e['SupportText'])
+        # extra effects the gem grants (the trap a trap skill throws, a banner's aura, a triggered support's skill): their
+        # stat lines follow as blocks under their own name; their description fills an empty one
+        extra = [GR[i] for i in (e['AdditionalGrantedEffects'] or []) if GR[i]['ActiveSkill'] is not None]
+        if 'd' not in tip:
+            for x_ in extra:
+                if AS[x_['ActiveSkill']]['Description']:
+                    tip['d'] = B.StatText.keep(AS[x_['ActiveSkill']]['Description'])
+                    break
         for L in level_range:
             pl = gepl.get((ge['_index'], L)) or {}
             head = []
@@ -135,20 +184,18 @@ def build(B, sh, passive):
                 if pl.get('AttackSpeedMultiplier'):
                     head.append([CS['ItemDisplaySkillGemAttackSpeedMultiplier'], f"{100 + pl['AttackSpeedMultiplier']}%"])
             blocks = []
-            for k, ss in enumerate(sets):
-                path = base_sd.replace('statset_0', f'statset_{k}') if a else base_sd
-                stats, r = set_stats(ss, L)
-                lines = renderer([path, 'Data/StatDescriptions/skill_stat_descriptions.csd',
-                                  'Data/StatDescriptions/gem_stat_descriptions.csd']).lines(stats)
-                if r and r['SpellCritChance']:
-                    lines.insert(0, f"Critical Hit Chance: {num(r['SpellCritChance'] / 100)}%")
+            for k, r, lab, lines in effect_lines(sge, L, a):
                 if r and r['BaseMultiplier'] and kind != 's':
                     head.append([CS['ItemDisplaySkillGemAttackDamageEffectiveness'], f"{num(100 + r['BaseMultiplier'] / 100)}%"])
-                lab = LBL[GSS[ss]['Label']] if GSS[ss]['Label'] is not None else None
                 if lab is not None and not lab['Show']:
                     continue
                 if lines:
                     blocks.append([lab['Text'] if (lab and k) else '', lines])
+            for x_ in extra:
+                xn = AS[x_['ActiveSkill']]['DisplayedName']
+                for k, r, lab, lines in effect_lines(x_, L):
+                    if lines and not (lab is not None and not lab['Show']):
+                        blocks.append([lab['Text'] if (lab and k) else (xn if xn != name else ''), lines])
             tip['lv'][L] = {'h': head, 'b': blocks}
         return tip
 
@@ -195,6 +242,11 @@ def build(B, sh, passive):
                 x['im'] = 1
             if ge['SupportWeaponRestrictions']:
                 x['wr'] = ge['SupportWeaponRestrictions']
+            pl1 = gepl.get((ge['_index'], 1)) or {}
+            if pl1.get('ReservationMultiplier', 100) != 100:
+                x['rm'] = pl1['ReservationMultiplier']  # Spirit reservation multiplier % (35_life_mana_es_w2 spirit_reservation)
+            if pl1.get('Reservation'):
+                x['rs'] = [pl1['Reservation']]  # a support that reserves Spirit itself (Precision, Clarity, ...)
         else:
             a = AS[ge['ActiveSkill']]
             x['ty'] = a['ActiveSkillTypes'] or []
@@ -215,6 +267,10 @@ def build(B, sh, passive):
                 x['cl'] = [r['char_level_by_level'][str(L)] for L in keys]
             else:
                 x['rq'], x['cl'] = [[0, 0, 0]], [g['MinLevelReq']]
+            # flat Spirit reserved per level (GrantedEffectsPerLevel.Reservation), arrays indexed from l0 like rq
+            rs = [(gepl.get((ge['_index'], L)) or {}).get('Reservation') or 0 for L in (keys or [1])]
+            if any(rs):
+                x['rs'] = rs
         # art (gem_art.json paths; every live gem checked there)
         ik = None
         if kind == 's' and art.get('lineage_item'):
@@ -224,8 +280,10 @@ def build(B, sh, passive):
             ik = 'su.' + art['support'].split('/')[-1].lower().replace('.dds', '')
             icons.setdefault(ik, ('art', art['support']))
         elif art.get('skill'):
-            ik = 'sk.' + art['skill'].split('/')[-1].lower().replace('.dds', '')
-            icons.setdefault(ik, ('art', art['skill']))
+            real = command_target(ge, x['n'])  # command gems: the commanded skill's icon (gem_art has the generic one)
+            path = AS[real['ActiveSkill']]['Icon_DDSFile'] if real and AS[real['ActiveSkill']]['Icon_DDSFile'] else art['skill']
+            ik = 'sk.' + path.split('/')[-1].lower().replace('.dds', '')
+            icons.setdefault(ik, ('art', path))
         if ik:
             x['i'] = ik
         if art.get('item'):

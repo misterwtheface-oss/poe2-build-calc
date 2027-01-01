@@ -2,7 +2,9 @@
    runs it in node. Data = data/gems.json (tools/build_gems.py). Rules:
    - refused (D-021): a support that does not fit (D-024 / D-027, client SupportGem_CanSupportSkill), a second support of a
      family on one skill, the same support twice on one skill, a lineage support on a second skill;
-   - marked only (D-021): gem character-level and attribute requirements, support capacity per colour, Kalguuran limit. */
+   - marked only (D-021): gem character-level and attribute requirements, support capacity per colour, Kalguuran limit;
+   - Spirit (D-040): a gem or support whose reservation does not fit the free Spirit is refused when added ("Not enough
+     Spirit"); cards past the total after a later change are marked "Disabled: not enough Spirit", as the game does. */
 (function (root) {
   'use strict';
   const OR = 69, AND = 70, NOT = 71; // ActiveSkillType rows used as operators (client ids 0x46 / 0x47 / 0x48)
@@ -130,6 +132,47 @@
       const why = this.refuse(i, k, supRow);
       if (!why) s.sup[k] = supRow;
       return why;
+    }
+
+    // ---- Spirit (D-040; extract 35_life_mana_es_w2 spirit + spirit_reservation). S = {stat: value} over allocated nodes
+    // and equipped items (ItemModel.spiritStats -> TreeModel.spiritStats)
+    spiritTotal(S) {
+      if (S.keystone_darkness) return 0;
+      const base = (S.base_spirit || 0) + (S.base_spirit_from_equipment || 0);
+      return Math.max(0, Math.round(base * Math.max(0, 1 + (S['spirit_+%'] || 0) / 100) * (S.keystone_lord_of_the_wilds ? 0.5 : 1)));
+    }
+    // Spirit one card reserves: base = trunc(support multiplier product (permyriad) x (gem Reservation + Spirit reserved by
+    // its supports) / 10000), + the Tactician final % on persistent buffs, then / (100 + reservation efficiency) x 100, rounded.
+    // sup = support rows to count (default: the card's filled sockets)
+    reserve(s, level, S, sup) {
+      const g = this.gem(s.g);
+      const n = this.sockets(s, level);
+      const sups = (sup || s.sup.filter((r, k) => r != null && k < n)).map(r => this.gem(r));
+      let flat = g.rs ? this.at(g, this.level(s, level), g.rs) : 0;
+      if (!flat) return 0; // supports reserve only on a skill that reserves (DQ-23)
+      for (const p of sups) if (p.rs) flat += p.rs[0];
+      const pm = Math.round(sups.reduce((m, p) => m * (p.rm || 100) / 100, 1) * 10000);
+      let r = Math.trunc(pm * flat / 10000);
+      const t = new Set(g.t || []), minion = t.has('Minion');
+      const tact = S['tactician_spirit_reservation_+%_final_for_permanent_buffs'] || 0;
+      if (tact && g.b && t.has('Persistent') && !minion) r += Math.trunc(r * tact / 100);
+      const e = k => S[`reservation_efficiency_+%_of_${k}_skills`] || 0;
+      const eff = (S['base_spirit_reservation_efficiency_+%'] || 0) + (t.has('Herald') ? e('herald') : 0) + (minion ? e('minion') : e('non_minion'))
+        + (g.k === 'm' ? e('meta') : 0) + (t.has('Companion') ? e('companion') : 0);
+      return Math.max(0, Math.round(r * 100 / Math.max(1, 100 + eff)));
+    }
+    // used / total; off = card indices past the total, in list order (which card the game switches off: DQ-23)
+    spirit(level, S) {
+      const total = this.spiritTotal(S), per = this.skills.map(s => this.reserve(s, level, S)), off = new Set();
+      let used = 0;
+      per.forEach((r, i) => { if (!r) return; if (used + r > total) off.add(i); else used += r; });
+      return { total, used, per, off, want: per.reduce((a, b) => a + b, 0) };
+    }
+    // refusal text when a change would reserve more than the free Spirit (null = fits); before / after = this card's reservation
+    spiritRefuse(level, S, before, after) {
+      if (after <= before) return null;
+      const sp = this.spirit(level, S), free = sp.total - sp.used;
+      return after - before > free ? `Not enough Spirit (needs ${after - before}, ${Math.max(0, free)} free)` : null;
     }
 
     // ---- requirement marks (GEM-5)

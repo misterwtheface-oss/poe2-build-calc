@@ -15,6 +15,8 @@ Writes data/gem_index.json, fetched when the gem list opens (not at start):
              tree  = a main-tree passive grants it
   st    [template]                             -> stat lines at the gem's top level with every number as '#'
   gs    {gem row: [template index]}
+  need  {gem row: requirement row}             -> the weapon a skill needs equipped; reqs {row: the game's label}
+  tabs  [tab name], tab {gem row: [uncut level, tab index...]}  -> the gem-cutting window's weapon tabs
 Inputs are the app's own built data (gems.json, data/gem/<row>.json, items.json, passive.json), so the index covers
 exactly the live 1.0 content the app ships.
 """
@@ -96,7 +98,26 @@ def build(B):
         if ids:
             gs[row] = ids
 
-    out = {'wield': wield, 'wpn': wpn, 'src': src, 'st': st, 'gs': gs}
+    # weapon requirement by name (ActiveSkillWeaponRequirement: its String = the game's label, e.g. "Dual Swords", else
+    # the row Id such as "Any Sword"); the classes stay on gems.json wq
+    AS, GE, GR, AW = table('ActiveSkills'), table('GemEffects'), table('GrantedEffects'), table('ActiveSkillWeaponRequirement')
+    CSL = table('ClientStrings')
+    need, reqs = {}, {}
+    for row, g in gems.items():
+        if g.get('k') == 's' or not g.get('wq'):
+            continue
+        ge = GR[GE[SG[int(row)]['GemEffects'][0]]['GrantedEffect']]
+        w = AS[ge['ActiveSkill']]['WeaponRequirements']
+        need[row] = w
+        reqs[w] = CSL[AW[w]['String']]['Text'] if AW[w]['String'] is not None else AW[w]['Id']
+
+    # gem-cutting tabs (SkillCraftingData, the game's uncut gem window) and each gem's tabs + uncut level
+    # (SkillGems.CraftingTypes / CraftingLevel); order inside a tab = uncut level, then name (DQ-22: not stored in data)
+    SC = table('SkillCraftingData')
+    tabs = [r['Name'] for r in SC]
+    tab = {row: [SG[int(row)]['CraftingLevel'], *SG[int(row)]['CraftingTypes']] for row in gems if SG[int(row)]['CraftingTypes']}
+
+    out = {'wield': wield, 'wpn': wpn, 'src': src, 'st': st, 'gs': gs, 'need': need, 'reqs': reqs, 'tabs': tabs, 'tab': tab}
     with open(os.path.join(app, 'data', 'gem_index.json'), 'w', encoding='utf-8') as f:
         json.dump(out, f, separators=(',', ':'), ensure_ascii=False)
     kinds = {}

@@ -18,6 +18,7 @@
     get txt() { return this.gm.data.txt; }
     level() { return this.ctx.tree().level; }
     attrs() { return this.ctx.tree().attributes(this.gm.data.attrOpt, this.ctx.itemAttrs && this.ctx.itemAttrs()); }
+    spiritS() { return this.ctx.tree().spiritStats(this.ctx.itemSpirit && this.ctx.itemSpirit()); }
 
     // ---- art: three sheets, loaded on the first visit (their natural size is needed for the background maths)
     load() { return this.loading || (this.loading = this.loadSheets()); }
@@ -68,7 +69,7 @@
       if (!this.el) return;
       const gm = this.gm, lvl = this.level(), attrs = this.attrs();
       gm.sync(this.ctx.tree());
-      const st = gm.status(lvl, attrs);
+      const st = gm.status(lvl, attrs), sp = this.sp = gm.spirit(lvl, this.spiritS());
       // the game's panel (GEM-10): SkillPanelFrame (969 wide, plaque 30-138, border 42 / 41, foot 19) over the
       // SkillGemPanelBG parchment; cards (839 wide) centred in the frame's opening; --u = panel width / 969
       const P = Math.min(this.el.clientWidth - 8, 700), u = P / 969;
@@ -80,7 +81,7 @@
         <div class="sk-title">${esc(this.txt.title)}</div>
         <div class="sk-col">
         <div class="sk-head"><div>${esc(this.txt.cap)}</div><div>${capTxt}${kal}</div>
-          <div class="sk-attr">Level ${lvl} · Str ${attrs[0]} · Dex ${attrs[1]} · Int ${attrs[2]}${un ? ` · <span class="bad">${un} attribute node${un > 1 ? 's' : ''} unassigned</span>` : ''}</div></div>`;
+          <div class="sk-attr">Level ${lvl} · Str ${attrs[0]} · Dex ${attrs[1]} · Int ${attrs[2]} · <span class="${sp.off.size ? 'bad' : ''}">Spirit ${sp.want}/${sp.total}</span>${un ? ` · <span class="bad">${un} attribute node${un > 1 ? 's' : ''} unassigned</span>` : ''}</div></div>`;
       // one list, as in the game: skill and Spirit (buff) gems together; supports sit in each card's small sockets
       h += gm.skills.map((s, i) => this.card(s, i, lvl, attrs)).join('');
       h += `<button class="btn wide sk-add" data-add="1">Add skill gem</button>`;
@@ -103,6 +104,8 @@
       if (!shut) {
         h += `<button class="sk-name" data-gem="${i}" style="${this.at(160, 0, 'height:calc(var(--u)*79);width:calc(var(--u)*300)')}">${esc(g.n)}</button>`;
         h += `<span class="sk-lvl${unmet.length ? ' bad' : ''}" style="${this.at(460, 0, 'height:calc(var(--u)*79);width:calc(var(--u)*110)')}">${esc(this.txt.level)} <b>${L}</b></span>`;
+        const rs = this.sp && this.sp.per[i];
+        if (rs) h += `<span class="sk-spirit${this.sp.off.has(i) ? ' bad' : ''}" style="${this.at(580, 0, 'height:calc(var(--u)*79);width:calc(var(--u)*240)')}">${this.sp.off.has(i) ? 'Disabled' : `Spirit <b>${rs}</b>`}</span>`;
       }
       const geo = shut ? COL : EXP;
       // active socket: the gem's own art in the white ring, or the ascendancy badge for a granted skill
@@ -204,6 +207,7 @@
         const b = e.target.closest('button');
         if (!b) return;
         if (b.dataset.x) return this.closePicker();
+        if (b.dataset.clear) return this.clearPicker();
         if (b.classList.contains('ptog')) { b.setAttribute('aria-pressed', String(b.getAttribute('aria-pressed') !== 'true')); return this.filterPicker(); }
         if (b.dataset.pick && this.onPick && !b.disabled) this.onPick(isNaN(+b.dataset.pick) ? b.dataset.pick : +b.dataset.pick);
       });
@@ -223,6 +227,8 @@
       const gm = this.gm, s = gm.skills[i], g = gm.gem(s.g), lvl = this.level();
       const L = gm.level(s, lvl), isGem = s.src === 'gem';
       let h = await this.tipHTML(s.g, L, { granted: !isGem });
+      const sp = this.sp || gm.spirit(lvl, this.spiritS());
+      if (sp.per[i]) h += `<p class="sk-sp${sp.off.has(i) ? ' bad' : ''}">${sp.off.has(i) ? `Disabled: not enough Spirit (reserves ${sp.per[i]}, ${Math.max(0, sp.total - sp.used)} free)` : `Reserves ${sp.per[i]} Spirit`}</p>`;
       h += `<div class="sk-ctl">`;
       if (isGem) {
         const opts = [];
@@ -248,9 +254,14 @@
       const g = this.gm.gem(row);
       if (!g) return;
       const lvl = g.k === 's' ? 1 : this.gm.bestLevel(g, this.level(), this.attrs());
-      const X = await this.index(), w = [...this.gemWeapons(X, g)].map(c => (X.wpn.find(x => x[0] === c) || [c, c])[1]);
+      const X = await this.index(), rel = this.gemWeapons(X, g), wn = s => [...s].map(c => (X.wpn.find(x => x[0] === c) || [c, c])[1]).join(', ');
       const src = this.gemSources(X, row).map(e => e[0] === 'wpn' || e[0] === 'base' ? `${e[1]} (base)` : e[1]);
-      this.sheet(await this.tipHTML(row, lvl) + `<div class="sk-src"><p><b>Source:</b> ${esc(src.join(' · '))}</p>${w.length ? `<p><b>Weapons:</b> ${esc(w.join(', '))}</p>` : ''}</div>`);
+      const t = X.tab[row], lines = [['Source', src.join(' · ')]];
+      if (t) lines.push(['Gem cutting', `${t.slice(1).map(i => X.tabs[i]).join(', ')} tab · uncut level ${t[0]}`]);
+      if (X.need[row] != null) lines.push(['Requires equipped', KW.plain(X.reqs[X.need[row]])]);
+      if (rel.base.size) lines.push([rel.only ? 'Only from a base' : 'Granted by a base', wn(rel.base)]);
+      if (rel.sup.size) lines.push(['Support limited to', wn(rel.sup)]);
+      this.sheet(await this.tipHTML(row, lvl) + `<div class="sk-src">${lines.map(([k, v]) => `<p><b>${esc(k)}:</b> ${esc(v)}</p>`).join('')}</div>`);
     },
     async openSocket(i, k) {
       const gm = this.gm, s = gm.skills[i], r = s.sup[k];
@@ -268,34 +279,55 @@
     //   [spec]             {opts: [[value, label]], test(row, value)} drop-downs, {ph, test(row, text)} text boxes or
     //                      {tog: label, test(row)} on / off toggles
     //   undefined          gem colours
-    picker(title, rows, onPick, filters) {
+    // a spec's def presets it; the filters a list was left with come back the next time it opens (key, default the title)
+    picker(title, rows, onPick, filters, key) {
       this.onPick = onPick;
       const p = this.pickEl;
       if (!filters) filters = [['', 'All colours'], ['1', 'Red (Strength)'], ['2', 'Green (Dexterity)'], ['3', 'Blue (Intelligence)'], ['4', 'White']];
       if (Array.isArray(filters[0])) filters = filters.length < 3 ? [] : [{ opts: filters, test: (r, v) => String(r.g ? r.g.c : r.c).toLowerCase() === v }];
-      this.pickRows = rows; this.pickSpecs = filters;
+      this.pickRows = rows; this.pickSpecs = filters; this.pickKey = key || title.replace(/\d+/g, '#');
       p.querySelector('.ptitle').textContent = title;
       const lab = f => f.opts ? f.opts[0][1] : f.ph || f.tog;
       p.querySelector('.pfilter').innerHTML = `<input type="search" placeholder="Find by name" aria-label="Find by name">` +
         filters.map((f, j) => f.tog ? `<button type="button" class="btn ptog" data-f="${j}" aria-pressed="false">${esc(f.tog)}</button>` : f.opts
           ? `<select data-f="${j}" aria-label="${esc(lab(f))}">${f.opts.map(([v, t]) => `<option value="${esc(v)}">${esc(t)}</option>`).join('')}</select>`
-          : `<input type="search" data-f="${j}" placeholder="${esc(f.ph)}" aria-label="${esc(f.ph)}">`).join('');
+          : `<input type="search" data-f="${j}" placeholder="${esc(f.ph)}" aria-label="${esc(f.ph)}">`).join('') +
+        `<button type="button" class="btn pclear" data-clear="1">Clear filters</button>`;
       p.querySelector('.plist').innerHTML = rows.map((r, i) => {
         const n = r.g ? r.g.n : r.n;
         const ico = r.ico != null ? r.ico : `<i style="--u:0.6px;${this.icon(r.g, 52)}"></i>`;
         return `<button class="prow${r.why ? ' off' : ''}" data-pick="${r.row}" data-i="${i}"${r.why ? ' disabled' : ''}>
         ${ico}<span><b${r.cls ? ` class="${r.cls}"` : ''}>${esc(n)}</b><em>${esc(r.sub)}</em>${r.why ? `<em class="bad">${esc(r.why)}</em>` : r.warn ? `<em class="bad">${esc(r.warn)}</em>` : ''}</span></button>`;
       }).join('');
+      const mem = (this.pickMem || {})[this.pickKey];
+      p.querySelector('.pfilter > input:not([data-f])').value = mem ? mem.q : '';
+      for (const el of p.querySelectorAll('[data-f]')) {
+        const f = filters[+el.dataset.f], v = mem ? mem.f[lab(f)] || '' : f.def || '';
+        if (el.tagName === 'BUTTON') el.setAttribute('aria-pressed', String(v === '1'));
+        else if (el.tagName !== 'SELECT' || [...el.options].some(o => o.value === v)) el.value = v;
+      }
+      this.filterPicker();
       p.hidden = false;
       document.body.classList.add('pick-open');
+    },
+    clearPicker() {
+      const p = this.pickEl;
+      p.querySelector('.pfilter > input:not([data-f])').value = '';
+      for (const el of p.querySelectorAll('[data-f]')) el.tagName === 'BUTTON' ? el.setAttribute('aria-pressed', 'false') : (el.value = '');
+      this.filterPicker();
     },
     filterPicker() {
       const p = this.pickEl, q = p.querySelector('.pfilter > input:not([data-f])').value.trim().toLowerCase();
       const val = el => el.tagName === 'BUTTON' ? (el.getAttribute('aria-pressed') === 'true' ? '1' : '') : el.value.trim().toLowerCase();
-      const on = [...p.querySelectorAll('[data-f]')].map(el => [this.pickSpecs[+el.dataset.f], val(el)]).filter(([, v]) => v);
+      const els = [...p.querySelectorAll('[data-f]')], lab = f => f.opts ? f.opts[0][1] : f.ph || f.tog;
+      els.forEach(el => { this.pickSpecs[+el.dataset.f].cur = val(el); }); // specs that read another's value (weapon + relation)
+      const on = els.map(el => [this.pickSpecs[+el.dataset.f], val(el)]).filter(([, v]) => v), ord = on.find(([f]) => f.order);
+      (this.pickMem = this.pickMem || {})[this.pickKey] = { q, f: Object.fromEntries(on.map(([f, v]) => [lab(f), v])) };
+      p.querySelector('.pclear').disabled = !q && !on.length;
       for (const b of p.querySelectorAll('.prow')) {
         const r = this.pickRows[+b.dataset.i], n = (r.g ? r.g.n : r.n).toLowerCase();
         b.hidden = !!(q && !n.includes(q)) || on.some(([f, v]) => !f.test(r, v));
+        b.style.order = ord ? ord[0].order(r, ord[1]) : '';
       }
     },
     closePicker() { this.pickEl.hidden = true; document.body.classList.remove('pick-open'); },
@@ -320,13 +352,13 @@
       const es = X.src[row] || [];
       return es.length ? es : [['none', 'No source found']];
     },
-    // weapon classes a gem goes with: it needs one (ActiveSkillWeaponRequirement), a support limited to them
-    // (SupportWeaponRestrictions), or a base of that class grants it
+    // weapon classes a gem goes with, by relation: need = a skill needs one equipped (ActiveSkillWeaponRequirement; one of
+    // the classes), sup = a support limited to them (SupportWeaponRestrictions), base = a weapon base of that class grants
+    // it (only = no other source)
     gemWeapons(X, g) {
-      const out = new Set();
-      for (const w of [...(g.wq || []), ...(g.wr || [])]) if (X.wield[w]) out.add(X.wield[w]);
-      for (const e of X.src[g.row] || []) if (e[0] === 'wpn') out.add(e[2]);
-      return out;
+      const cls = ws => new Set((ws || []).map(w => X.wield[w]).filter(Boolean));
+      const es = X.src[g.row] || [], base = new Set(es.filter(e => e[0] === 'wpn').map(e => e[2]));
+      return { need: cls(g.wq), sup: cls(g.wr), base, only: base.size > 0 && es.every(e => e[0] === 'wpn' || e[0] === 'base') };
     },
     kindOf(g) { return g.k === 's' ? 'support' : g.b ? 'buff' : 'skill'; },
     gemFilters(X, rows, kind) {
@@ -336,7 +368,8 @@
       for (const r of rows) {
         for (const e of this.gemSources(X, r.g.row)) has.add(e[0]);
         (r.g.t || []).forEach(t => tags.add(t));
-        this.gemWeapons(X, r.g).forEach(w => wpn.add(w));
+        const rel = this.gemWeapons(X, r.g);
+        for (const k of ['need', 'sup', 'base']) rel[k].forEach(w => wpn.add(w));
         kinds.add(this.kindOf(r.g));
       }
       const specs = [];
@@ -345,55 +378,69 @@
       specs.push(this.attrSpec(rows, r => r.g.p || [0, 0, 0]));
       specs.push({ opts: [['', 'All tags'], ...[...tags].sort().map(t => [t, t])], test: (r, v) => (r.g.t || []).some(t => t.toLowerCase() === v) });
       specs.push({ opts: [['', 'All sources'], ...SRC.filter(([k]) => has.has(k))], test: (r, v) => this.gemSources(X, r.g.row).some(e => e[0] === v) });
-      specs.push({ opts: [['', 'Any weapon or none'], ['*', 'Needs a weapon'], ...X.wpn.filter(([c]) => wpn.has(c))],
-        test: (r, v) => { const w = this.gemWeapons(X, r.g); return v === '*' ? w.size > 0 : [...w].some(c => c.toLowerCase() === v); } });
+      // weapon + how the gem relates to it; each drop-down narrows the other (a weapon alone: any relation)
+      const RELS = [['need', 'Requires it equipped'], ['base', 'Only from its base'], ['sup', 'Support limited to it']];
+      const relOf = (r, rv) => { const w = this.gemWeapons(X, r.g); return rv === 'base' ? (w.only ? w.base : new Set()) : rv ? w[rv] : new Set([...w.need, ...w.sup, ...w.base]); };
+      const wSpec = { opts: [['', 'Any weapon or none'], ...X.wpn.filter(([c]) => wpn.has(c))],
+        test: (r, v) => [...relOf(r, rSpec.cur)].some(c => c.toLowerCase() === v) };
+      const rSpec = { opts: [['', 'Any weapon relation'], ...RELS],
+        test: (r, v) => { const s = relOf(r, v); return wSpec.cur ? [...s].some(c => c.toLowerCase() === wSpec.cur) : s.size > 0; } };
+      specs.push(wSpec, rSpec);
+      // the gem-cutting window's weapon tabs, listed in uncut level order (DQ-22)
+      if (rows.some(r => X.tab[r.g.row]))
+        specs.push({ opts: [['', 'All gem cutting tabs'], ...X.tabs.map((t, i) => [String(i), `Cutting tab: ${t}`])],
+          test: (r, v) => (X.tab[r.g.row] || []).slice(1).includes(+v), order: r => (X.tab[r.g.row] || [0])[0] });
       specs.push({ ph: 'Find in gem text', test: (r, v) => (X.gs[r.g.row] || []).some(k => X.low[k].includes(v)) });
       return specs;
     },
     srcText(X, row) {
-      return this.gemSources(X, row).filter(e => e[0] !== 'none' && e[0] !== 'cut').map(e => e[0] === 'wpn' || e[0] === 'base' ? `${e[1]} (base)` : e[1]).join(' · ');
+      const out = this.gemSources(X, row).filter(e => e[0] !== 'none' && e[0] !== 'cut').map(e => e[0] === 'wpn' || e[0] === 'base' ? `${e[1]} (base)` : e[1]);
+      if (X.tab[row]) out.push(`uncut level ${X.tab[row][0]}`);
+      if (X.need[row] != null) out.push(`requires ${KW.plain(X.reqs[X.need[row]])}`);
+      return out.join(' · ');
     },
     // a gem picker with the gem filters; kind presets the kind drop-down
-    async gemPicker(title, rows, onPick, kind) {
+    async gemPicker(title, rows, onPick, kind, key) {
       const X = await this.index();
       for (const r of rows) { const s = this.srcText(X, r.g.row); if (s) r.sub = r.sub ? `${r.sub} · ${s}` : s; }
       const specs = this.gemFilters(X, rows, kind);
-      this.picker(title, rows, onPick, specs);
-      this.pickEl.querySelectorAll('select[data-f]').forEach(el => { const d = specs[+el.dataset.f].def; if (d) el.value = d; });
-      this.filterPicker();
+      this.picker(title, rows, onPick, specs, key);
     },
     // browse every live gem; a tap opens its tooltip over the list
     browse() {
       const rows = [...this.gm.gems.values()].filter(g => g.it || g.i).sort((a, b) => a.n.localeCompare(b.n))
         .map(g => ({ row: g.row, g, sub: (g.t || []).filter(t => t !== 'Support').join(', ') }));
-      this.gemPicker('Browse gems', rows, row => this.openGem(row));
+      this.gemPicker('Browse gems', rows, row => this.openGem(row), undefined, 'browse');
     },
     pickSkill() {
-      const gm = this.gm, lvl = this.level(), attrs = this.attrs();
+      const gm = this.gm, lvl = this.level(), attrs = this.attrs(), S = this.spiritS();
       const rows = [...gm.gems.values()].filter(g => g.k !== 's' && (g.it || g.i))
         .sort((a, b) => a.n.localeCompare(b.n))
         .map(g => {
           const L = gm.bestLevel(g, lvl, attrs), un = gm.unmet(g.row, L, lvl, attrs);
-          return { row: g.row, g, sub: `${(g.t || []).join(', ')} · level ${L}`, warn: un.length ? 'Requires ' + un.join(', ') : '' };
+          const rs = g.rs ? gm.reserve({ g: g.row, lvl: L, so: 5, sup: [], src: 'gem' }, lvl, S) : 0;
+          return { row: g.row, g, sub: `${(g.t || []).join(', ')} · level ${L}${rs ? ` · ${rs} Spirit` : ''}`, why: rs ? gm.spiritRefuse(lvl, S, 0, rs) : null,
+            warn: un.length ? 'Requires ' + un.join(', ') : '' };
         });
       this.gemPicker('Add skill gem', rows, row => {
         gm.add(row, this.level(), this.attrs()); this.closePicker(); this.changed();
-      });
+      }, undefined, 'skill');
     },
     pickSupport(i, k) {
-      const gm = this.gm, s = gm.skills[i], lvl = this.level(), attrs = this.attrs();
-      const others = s.sup.filter((r, j) => r != null && j !== k);
+      const gm = this.gm, s = gm.skills[i], lvl = this.level(), attrs = this.attrs(), S = this.spiritS();
+      const others = s.sup.filter((r, j) => r != null && j !== k), before = gm.reserve(s, lvl, S);
       const rows = [...gm.gems.values()].filter(p => p.k === 's' && gm.fits(s.g, p.row, others))
         .sort((a, b) => a.n.localeCompare(b.n))
         .map(p => {
           const un = gm.unmet(p.row, 1, lvl, attrs);
-          return { row: p.row, g: p, sub: (p.t || []).filter(t => t !== 'Support').join(', '), why: gm.refuse(i, k, p.row), warn: un.length ? 'Requires ' + un.join(', ') : '' };
+          const why = gm.refuse(i, k, p.row) || (before || p.rs ? gm.spiritRefuse(lvl, S, before, gm.reserve(s, lvl, S, [...others, p.row])) : null);
+          return { row: p.row, g: p, sub: (p.t || []).filter(t => t !== 'Support').join(', '), why, warn: un.length ? 'Requires ' + un.join(', ') : '' };
         });
       this.gemPicker(`Socket a support in ${gm.gem(s.g).n}`, rows, row => {
         const why = gm.socket(i, k, row);
         if (why) return this.ctx.toast(why);
         this.closePicker(); this.changed();
-      });
+      }, undefined, 'support');
     },
   });
 

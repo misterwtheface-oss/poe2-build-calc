@@ -209,7 +209,8 @@
         if (b.ar[4]) out.move = b.ar[4] / 100;
       }
       if (b.bl) out.block = b.bl;
-      if (b.sp) out.spirit = b.sp + g('local_spirit');
+      // local % as the defences' client rounding, without quality (provisional: DQ-23)
+      if (b.sp) out.spirit = rnd(f32(f32(g('local_spirit_+%') * 0.01 + 1) * (b.sp + g('local_spirit'))));
       if (b.fl) out.flask = b.fl;
       out.q = q;
       return out;
@@ -249,6 +250,18 @@
         }
       }
       return { flat, pct };
+    }
+    // Spirit stats of equipped items (active weapon set): the base's Spirit counts as base_spirit_from_equipment
+    spiritStats() {
+      const out = {};
+      const add = (k, v) => { if (v) out[k] = (out[k] || 0) + v; };
+      for (const s of this.activeSlots()) {
+        const it = this.items[s];
+        if (!it) continue;
+        add('base_spirit_from_equipment', this.props(it).spirit || 0);
+        for (const [st, v] of this.stats(it)) if (st === 'base_spirit_from_equipment' || st === 'base_spirit' || st === 'spirit_+%') add(st, v);
+      }
+      return out;
     }
     // client belt charm slots 0x142bb5450: (local_charm_slots or 1) + local_additional_charm_slots; no belt = none
     charmSlots() {

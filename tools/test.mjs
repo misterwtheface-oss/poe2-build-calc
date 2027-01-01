@@ -194,6 +194,24 @@ ok(o.planAllocate(byName('Path of the Renegade').id).reason === 'locked', 'Path 
   ok(kals.length === 8 && gm.kalLimit(1) === 1 && gm.kalLimit(80) === 6 && gm.kalLimit(44) === 3, `Kalguuran supports ${kals.length}, limits 1..6 by level`);
   gm.setSockets(0, 2);
   ok(gm.skills[0].sup[2] === null && gm.skills[0].so === 2, 'fewer sockets empties the dropped slots');
+  // Spirit (D-040): total, reservation with a support multiplier and efficiency, refusal, disabled past the total
+  {
+    const sg = new GemModel(G), byN = n => [...sg.gems.values()].find(g => g.n === n).row;
+    const herald = byN('Herald of Ice'), hulk = sg.gem(byN('Hulking Minions')), sniper = byN('Skeletal Sniper');
+    ok(sg.gem(herald).rs[0] === 30 && hulk.rm === 130, 'Herald of Ice reserves 30 Spirit; Hulking Minions x130%');
+    ok(sg.spiritTotal({ base_spirit: 100, base_spirit_from_equipment: 100, 'spirit_+%': 10 }) === 220 && sg.spiritTotal({ base_spirit: 100, keystone_darkness: 1 }) === 0,
+      'Spirit total: (100 + 100) x 110% = 220; Darkness = 0');
+    sg.add(herald, 1, [0, 0, 999]);
+    const S = { base_spirit: 40, 'reservation_efficiency_+%_of_herald_skills': 20 };
+    ok(sg.reserve(sg.skills[0], 1, S) === 25, 'Herald with 20% herald efficiency reserves round(30 x 100 / 120) = 25');
+    const sn = { g: sniper, lvl: 1, so: 5, sup: [hulk.row, null, null, null, null], src: 'gem' };
+    const base = sg.at(sg.gem(sniper), 1, sg.gem(sniper).rs);
+    ok(sg.reserve(sn, 1, {}) === Math.trunc(base * 1.3), `Skeletal Sniper + Hulking Minions: trunc(${base} x 1.3)`);
+    ok(sg.spiritRefuse(1, S, 0, 30) === 'Not enough Spirit (needs 30, 15 free)' && sg.spiritRefuse(1, S, 0, 15) === null, 'a buff past the free Spirit is refused, one that fits is not');
+    sg.add(herald, 1, [0, 0, 999]);
+    const sp = sg.spirit(1, S);
+    ok(sp.used === 25 && sp.off.has(1) && !sp.off.has(0) && sp.want === 50, 'second herald past the total is marked disabled');
+  }
   // granted skills follow the tree
   const t = new TreeModel(P, 'passive');
   const gasc = [...t.nodes.values()].find(n => n.gs != null).a;

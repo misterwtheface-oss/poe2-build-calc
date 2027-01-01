@@ -115,6 +115,12 @@
       const round = f => (f >= 0 ? Math.trunc(f + 0.5) : Math.trunc(f - 0.5));
       return flat.map((f, j) => Math.max(0, round(Math.fround(Math.fround((100 + pct[j]) * f) / 100))));
     }
+    // Spirit stats of allocated nodes (node sx, build_data SPIRIT_STATS) added onto extra {stat: value}
+    spiritStats(extra) {
+      const out = Object.assign({}, extra || {});
+      for (const id of this.alloc.keys()) { const sx = this.nodes.get(id).sx; if (sx) for (const k in sx) out[k] = (out[k] || 0) + sx[k]; }
+      return out;
+    }
     unpicked() { let c = 0; for (const id of this.alloc.keys()) if (this.nodes.get(id).attr && !this.attrPick[id]) c++; return c; }
 
     // ---- class / ascendancy

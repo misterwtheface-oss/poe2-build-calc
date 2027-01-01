@@ -27,7 +27,7 @@
     st.savedEquip = saved.equip || null;
     if (st.savedEquip && Object.keys(st.savedEquip.items || {}).length) await ensureItems(); // totals + item skills need them
     st.gems.load(saved.skills, st.models.passive, st.items ? st.items.granted() : []);
-    st.skills = new SkillsUI({ gems: st.gems, tree: () => st.models.passive, save, toast, itemAttrs, itemName: src => st.equip ? st.equip.itemName(src) : 'an item' });
+    st.skills = new SkillsUI({ gems: st.gems, tree: () => st.models.passive, save, toast, itemAttrs, itemSpirit: () => (st.items ? st.items.spiritStats() : null), itemName: src => st.equip ? st.equip.itemName(src) : 'an item' });
     st.skills.bind($('#skills'), $('#gemSheet'), $('#picker'));
     st.equip = new EquipUI({ items: () => st.items, gems: st.gems, skills: st.skills, level: () => st.models.passive.level,
       attrs: () => st.models.passive.attributes(st.gems.data.attrOpt, itemAttrs()), toast,
