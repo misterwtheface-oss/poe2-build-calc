@@ -3,7 +3,8 @@
     python tools/build_data.py [--force]
 
 Reads  ../_poe2_extract (psg tree graphs, PassiveSkills + art tables, stat descriptions, UI sprites, 2D art).
-Writes data/passive.json, data/atlas.json, assets/tree/*.webp, data/provenance.json, then stamps ?v= (stamp_cache.py).
+Writes data/passive.json, data/atlas.json, assets/tree/*.webp, data/provenance.json, assets/app/* + manifest.webmanifest
+(install icons), then stamps ?v= (stamp_cache.py).
 
 Ground truth (SPEC.md section 3):
 - node position = group xy + orbit radius at angle 2*pi*orbitIndex/skillsPerOrbit[orbit], 0 = up, clockwise.
@@ -382,6 +383,29 @@ def build_tree(kind, psg, P, stat_text, sh, icons, frames_needed):
     return nodes, edges, pos, info, glows
 
 
+def build_install():
+    """Installability (PWA tier 2): home-screen icons from the game's own launcher icon (the 256 px PNG in the exe's
+    RT_ICON resources, saved to the extract as assets/png/app/client_icon_256.png) on the app's dark field, plus the
+    manifest. ../tools/app/pwa.py writes assets/app/*.png + manifest.webmanifest."""
+    import io
+    import pefile
+    from pwa import write_install
+    src = os.path.join(EX, 'assets', 'png', 'app', 'client_icon_256.png')
+    if FORCE or not os.path.exists(src):
+        pe = pefile.PE(os.path.join(EX, 'code', 'PathOfExileSteam.exe'), fast_load=True)
+        pe.parse_data_directories(directories=[pefile.DIRECTORY_ENTRY['IMAGE_DIRECTORY_ENTRY_RESOURCE']])
+        rt_icon = next(t for t in pe.DIRECTORY_ENTRY_RESOURCE.entries if t.id == 3)
+        blobs = [pe.get_data(l.data.struct.OffsetToData, l.data.struct.Size)
+                 for e in rt_icon.directory.entries for l in e.directory.entries]
+        png = max((b for b in blobs if b[1:4] == b'PNG'), key=lambda b: Image.open(io.BytesIO(b)).width)
+        os.makedirs(os.path.dirname(src), exist_ok=True)
+        Image.open(io.BytesIO(png)).save(src)
+    write_install(APP, src, {
+        "name": "PoE2 Build Calc", "short_name": "PoE2 Calc",
+        "description": "Plan Path of Exile 2 builds: passive and atlas trees, skill gems and items.",
+        "background_color": "#0b0907", "theme_color": "#0b0907"}, field=(11, 9, 7))
+
+
 def main():
     sh = Shipper(APP, EX, force=FORCE)
     P = table('PassiveSkills')
@@ -530,6 +554,7 @@ def main():
     html = open(idx, encoding='utf-8', newline='').read()
     html = re.sub(r'data-v="[^"]*"', f'data-v="?v={h}"', html, count=1)
     open(idx, 'w', encoding='utf-8', newline='').write(html)
+    build_install()
     subprocess.run([sys.executable, os.path.join(WS, 'tools', 'app', 'stamp_cache.py'), APP], check=True)
     print('ok:', {k: len(out[k]['nodes']) for k in out}, f'{len(icons)} icons, {len(frame_frames)} frames')
 
