@@ -248,10 +248,15 @@
       for (const [name, u] of Object.entries(D.uniques)) {
         const b = D.bases[u.b];
         if (im.fits(slot, u.b)) continue;
-        rows.push({ row: 'u' + name, n: name, c: 'U', sub: b.n, ico: this.ico(u.i || b.i), cls: 'rar-Unique', lv: -1 });
+        // a unique is its base's class; its requirement = the base's with the unique's own affixes (attrReq)
+        const rq = im.attrReq({ b: u.b, u: name, r: 'U', il: 82, m: u.m.map(r => ({ r, v: 1 })), imp: b.imp.map(() => 1), q: 0, so: 0, aug: [] });
+        rows.push({ row: 'u' + name, n: name, c: b.c, u: 1, rq, sub: `${b.n} · ${im.cls(b).n}`, ico: this.ico(u.i || b.i), cls: 'rar-Unique', lv: b.lv });
       }
-      rows.sort((a, b) => (a.c === 'U') - (b.c === 'U') || a.lv - b.lv || a.n.localeCompare(b.n));
-      const filters = [['', 'All items'], ...[...classes].map(([c, n]) => [c, n]), ['U', 'Uniques']];
+      rows.sort((a, b) => !!a.u - !!b.u || a.lv - b.lv || a.n.localeCompare(b.n));
+      const filters = [{ opts: [['', 'All item types'], ...[...classes].map(([c, n]) => [c, n])], test: (r, v) => r.c.toLowerCase() === v },
+        this.sk.attrSpec(rows, r => r.rq || D.bases[r.row.slice(1)].rq || [0, 0, 0]),
+        { tog: 'Uniques only', test: r => !!r.u }];
+      if (classes.size < 2) filters.shift();
       this.sk.picker(`Choose ${SLOT_NAME[slot].toLowerCase()}`, rows, key => {
         const why = key[0] === 'u' ? im.equip(slot, D.uniques[key.slice(1)].b, key.slice(1)) : im.equip(slot, +key.slice(1));
         if (why) return this.ctx.toast(why);

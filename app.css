@@ -143,6 +143,8 @@ body.pick-open #gemSheet { z-index: 9; }
 #picker .phead, #picker .pfilter, #picker .plist { width: 100%; max-width: 620px; margin: 0 auto; }
 .pfilter { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 8px; }
 .pfilter > input:first-child, .pfilter > select:only-of-type { grid-column: 1 / -1; }
+.ptog { padding: 9px; }
+.ptog[aria-pressed="true"] { color: #f0dcb0; border-color: #a8884a; background: #2a2010; }
 .pfilter input, .pfilter select { background: #0f0d0a; border: 1px solid var(--edge); border-radius: 4px; padding: 9px; color: var(--text); min-width: 0; }
 .plist { overflow-y: auto; display: grid; align-content: start; gap: 6px; padding-bottom: calc(16px + env(safe-area-inset-bottom)); }
 

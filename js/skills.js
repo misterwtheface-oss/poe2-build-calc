@@ -229,6 +229,7 @@
         const b = e.target.closest('button');
         if (!b) return;
         if (b.dataset.x) return this.closePicker();
+        if (b.classList.contains('ptog')) { b.setAttribute('aria-pressed', String(b.getAttribute('aria-pressed') !== 'true')); return this.filterPicker(); }
         if (b.dataset.pick && this.onPick && !b.disabled) this.onPick(isNaN(+b.dataset.pick) ? b.dataset.pick : +b.dataset.pick);
       });
     },
@@ -289,7 +290,8 @@
     // ---- pickers (house style: overlay list, search + drop-down filters)
     // shared by the Skills and Equipment screens: rows {row, g | (n, c, ico html), sub, why, warn}. filters:
     //   [[value, label]]   one drop-down on row.c (Equipment pickers)
-    //   [spec]             {opts: [[value, label]], test(row, value)} drop-downs or {ph, test(row, text)} text boxes
+    //   [spec]             {opts: [[value, label]], test(row, value)} drop-downs, {ph, test(row, text)} text boxes or
+    //                      {tog: label, test(row)} on / off toggles
     //   undefined          gem colours
     picker(title, rows, onPick, filters) {
       this.onPick = onPick;
@@ -298,9 +300,9 @@
       if (Array.isArray(filters[0])) filters = filters.length < 3 ? [] : [{ opts: filters, test: (r, v) => String(r.g ? r.g.c : r.c).toLowerCase() === v }];
       this.pickRows = rows; this.pickSpecs = filters;
       p.querySelector('.ptitle').textContent = title;
-      const lab = f => f.opts ? f.opts[0][1] : f.ph;
+      const lab = f => f.opts ? f.opts[0][1] : f.ph || f.tog;
       p.querySelector('.pfilter').innerHTML = `<input type="search" placeholder="Find by name" aria-label="Find by name">` +
-        filters.map((f, j) => f.opts
+        filters.map((f, j) => f.tog ? `<button type="button" class="btn ptog" data-f="${j}" aria-pressed="false">${esc(f.tog)}</button>` : f.opts
           ? `<select data-f="${j}" aria-label="${esc(lab(f))}">${f.opts.map(([v, t]) => `<option value="${esc(v)}">${esc(t)}</option>`).join('')}</select>`
           : `<input type="search" data-f="${j}" placeholder="${esc(f.ph)}" aria-label="${esc(f.ph)}">`).join('');
       p.querySelector('.plist').innerHTML = rows.map((r, i) => {
@@ -314,13 +316,22 @@
     },
     filterPicker() {
       const p = this.pickEl, q = p.querySelector('.pfilter > input:not([data-f])').value.trim().toLowerCase();
-      const on = [...p.querySelectorAll('[data-f]')].map(el => [this.pickSpecs[+el.dataset.f], el.value.trim().toLowerCase()]).filter(([, v]) => v);
+      const val = el => el.tagName === 'BUTTON' ? (el.getAttribute('aria-pressed') === 'true' ? '1' : '') : el.value.trim().toLowerCase();
+      const on = [...p.querySelectorAll('[data-f]')].map(el => [this.pickSpecs[+el.dataset.f], val(el)]).filter(([, v]) => v);
       for (const b of p.querySelectorAll('.prow')) {
         const r = this.pickRows[+b.dataset.i], n = (r.g ? r.g.n : r.n).toLowerCase();
         b.hidden = !!(q && !n.includes(q)) || on.some(([f, v]) => !f.test(r, v));
       }
     },
     closePicker() { this.pickEl.hidden = true; document.body.classList.remove('pick-open'); },
+    // attribute requirement filter, shared by gem and item pickers: attrs(row) -> [str, dex, int] (only > 0 counts)
+    attrSpec(rows, attrs) {
+      const key = a => ['', 'str', 'dex', 'strdex', 'int', 'intstr', 'dexint', 'strdexint'][(a[0] > 0) | ((a[1] > 0) << 1) | ((a[2] > 0) << 2)] || 'na';
+      const ALL = [['dex', 'DEX'], ['int', 'INT'], ['str', 'STR'], ['dexint', 'DEX/INT'], ['intstr', 'INT/STR'], ['strdex', 'STR/DEX'],
+        ['strdexint', 'STR/DEX/INT'], ['na', 'N/A (no requirement)']];
+      const has = new Set(rows.map(r => key(attrs(r))));
+      return { opts: [['', 'All attributes'], ...ALL.filter(([k]) => has.has(k))], test: (r, v) => key(attrs(r)) === v };
+    },
 
     // ---- gem list filters (GEM-11): kind, colour, tag, source, weapon, stat text; data/gem_index.json on first use
     index() {
@@ -356,12 +367,12 @@
       const specs = [];
       const KINDS = [['skill', 'Skill gems'], ['buff', 'Buff gems'], ['support', 'Support gems']];
       if (kinds.size > 1) specs.push({ opts: [['', 'All gems'], ...KINDS.filter(([k]) => kinds.has(k))], test: (r, v) => this.kindOf(r.g) === v, def: kind });
-      specs.push({ opts: [['', 'All colours'], ['1', 'Red (Strength)'], ['2', 'Green (Dexterity)'], ['3', 'Blue (Intelligence)'], ['4', 'White']], test: (r, v) => String(r.g.c) === v });
+      specs.push(this.attrSpec(rows, r => r.g.p || [0, 0, 0]));
       specs.push({ opts: [['', 'All tags'], ...[...tags].sort().map(t => [t, t])], test: (r, v) => (r.g.t || []).some(t => t.toLowerCase() === v) });
       specs.push({ opts: [['', 'All sources'], ...SRC.filter(([k]) => has.has(k))], test: (r, v) => this.gemSources(X, r.g.row).some(e => e[0] === v) });
       specs.push({ opts: [['', 'Any weapon or none'], ['*', 'Needs a weapon'], ...X.wpn.filter(([c]) => wpn.has(c))],
         test: (r, v) => { const w = this.gemWeapons(X, r.g); return v === '*' ? w.size > 0 : [...w].some(c => c.toLowerCase() === v); } });
-      specs.push({ ph: 'Find by stat', test: (r, v) => (X.gs[r.g.row] || []).some(k => X.low[k].includes(v)) });
+      specs.push({ ph: 'Find in gem text', test: (r, v) => (X.gs[r.g.row] || []).some(k => X.low[k].includes(v)) });
       return specs;
     },
     srcText(X, row) {
