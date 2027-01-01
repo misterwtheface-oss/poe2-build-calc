@@ -99,10 +99,10 @@
     if (n.s) h += n.s.map((l, i) => {
       if (i === 0 && n.gs != null && st.gems && st.gems.gem(n.gs)) { // the game's underlined "Grants Skill: <name>" link
         const g = st.gems.gem(n.gs);
-        return `<p class="mod">${esc(l).replace(esc(g.n), `<a class="sk-link" data-g="${n.gs}">${esc(g.n)}</a>`)}</p>`;
+        return `<p class="mod">${esc(KW.plain(l)).replace(esc(g.n), `<a class="sk-link" data-g="${n.gs}">${esc(g.n)}</a>`)}</p>`;
       }
       if (pk) return `<p class="mod">+${st.gems.data.attrOpt[pk]} to ${{ s: 'Strength', d: 'Dexterity', i: 'Intelligence' }[pk]}</p>`;
-      return `<p class="mod">${st.skills ? st.skills.linkify(esc(l)) : esc(l)}</p>`;
+      return `<p class="mod">${KW.rich(l, x => (st.skills ? st.skills.linkify(x) : x))}</p>`;
     }).join('');
     if (n.k === 'jewel' && !n.s) h += `<p class="mod">Socket a jewel here</p>`;
     if (n.ft) h += `<p class="flav">${esc(n.ft)}</p>`;
@@ -283,7 +283,7 @@
     const hit = new Set();
     for (const n of m.nodes.values()) {
       if (n.a && n.a !== m.asc) continue;
-      if ((n.n || '').toLowerCase().includes(q) || (n.s || []).some(l => l.toLowerCase().includes(q))) hit.add(n.id);
+      if ((n.n || '').toLowerCase().includes(q) || (n.s || []).some(l => KW.plain(l).toLowerCase().includes(q))) hit.add(n.id);
     }
     st.view.match = hit; st.view.draw();
   }
@@ -292,7 +292,7 @@
     st.screen = t;
     const sk = t === 'skills', eq = t === 'equip', other = sk || eq;
     st.tree = other ? 'passive' : t;
-    st.sel = null; $('#card').hidden = true; $('#tip').hidden = true;
+    st.sel = null; $('#card').hidden = true; $('#tip').hidden = true; KW.hide();
     document.querySelectorAll('.tabs [data-tree]').forEach(b => b.classList.toggle('on', b.dataset.tree === t));
     document.body.dataset.tree = t;
     $('#skills').hidden = !sk; $('#equip').hidden = !eq; $('#stage').hidden = other;
@@ -317,6 +317,7 @@
   }
 
   function bindUI() {
+    KW.bind();
     document.querySelectorAll('.tabs [data-tree]').forEach(b => { b.onclick = () => switchTree(b.dataset.tree); });
     $('#buildBtn').onclick = () => { const p = $('#panel'); p.hidden = !p.hidden; $('#buildBtn').classList.toggle('on', !p.hidden); };
     $('#panelClose').onclick = () => { $('#panel').hidden = true; $('#buildBtn').classList.remove('on'); };

@@ -1,1 +1,1 @@
-{"lv":{"1":{"h":[],"b":[["",["Recover 12% of maximum Mana over four seconds when Supported Skills Cull an Enemy"]]]}},"d":"Supports any Skill that Hits, causing you to recover Mana when it Culls a target."}
+{"lv":{"1":{"h":[],"b":[["",["Recover 12% of maximum Mana [NonStackingEffect|over four seconds] when Supported Skills [CullingStrike|Cull] an Enemy"]]]}},"d":"Supports any Skill that [Hit|Hits], causing you to recover Mana when it [CullingStrike|Culls] a target."}

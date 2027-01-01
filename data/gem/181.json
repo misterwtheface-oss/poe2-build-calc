@@ -1,1 +1,1 @@
-{"lv":{"1":{"h":[["Cost Multiplier","130%"]],"b":[["",["Trigger Doom Blast when targets Cursed by Supported Skills are killed"]]]}},"d":"Supports Curse Skills you cast yourself, causing them to trigger Doom Blast when Cursed targets die."}
+{"lv":{"1":{"h":[["Cost Multiplier","130%"]],"b":[["",["Trigger Doom Blast when targets [Curse|Cursed] by Supported Skills are killed"]]]}},"d":"Supports [Curse] Skills you cast yourself, causing them to trigger Doom Blast when [Curse|Cursed] targets die."}

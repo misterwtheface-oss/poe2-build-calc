@@ -138,7 +138,7 @@
       const L = Math.max(gm.l0(g), Math.min(gm.maxLevel(g), lvl || gm.l0(g)));
       const d = t.lv[L] || t.lv[Object.keys(t.lv)[0]];
       const level = this.level(), attrs = this.attrs();
-      const link = s => this.linkify(esc(s), row);
+      const link = s => KW.rich(s, x => this.linkify(x, row));
       let h = `<div class="hdr hdr-Gem"><i class="hL"></i><b class="hM">${esc(g.n)}</b><i class="hR"></i></div><div class="tb gem">`;
       if (g.t) h += `<p class="tags">${esc(g.t.join(', '))}</p>`;
       if (g.k !== 's' || gm.maxLevel(g) > 1) h += `<p>${esc(this.txt.level)} <b>${L}</b>${opts.granted ? ' <span class="dim">(granted)</span>' : ''}</p>`;
@@ -216,7 +216,7 @@
       this.sheetEl.hidden = false;
       document.body.classList.add('sheet-open');
     },
-    closeSheet() { this.sheetEl.hidden = true; document.body.classList.remove('sheet-open'); },
+    closeSheet() { KW.hide(); this.sheetEl.hidden = true; document.body.classList.remove('sheet-open'); },
 
     // a skill card's gem: tooltip + level / sockets / order / remove
     async openSkill(i) {

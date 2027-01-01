@@ -1,1 +1,1 @@
-{"lv":{"1":{"h":[],"b":[["",["Hazards cannot be triggered for 3 seconds after being created"]]]}},"d":"Supports Skills which create Hazards, causing those Hazards to be unable to be triggered for 3 seconds after being created."}
+{"lv":{"1":{"h":[],"b":[["",["[Hazard|Hazards] cannot be triggered for 3 seconds after being created"]]]}},"d":"Supports Skills which create [Hazard|Hazards], causing those [Hazard|Hazards] to be unable to be triggered for 3 seconds after being created."}

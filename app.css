@@ -177,6 +177,14 @@ body.pick-open #gemSheet { z-index: 9; }
 .sk-src p { margin: 0 0 4px; }
 .sk-src b { color: #c8b68e; font-weight: 600; }
 .sk-link { color: inherit; text-decoration: underline; cursor: pointer; }
+/* keyword terms (KWD-1): the game's dotted underline; tap / hover opens the term's definition in one shared popup */
+.kw { text-decoration: underline dotted; text-decoration-thickness: 1px; text-underline-offset: 3px; cursor: help; }
+#kwPop { position: fixed; z-index: 10; background: #050505; width: min(340px, calc(100vw - 12px)); overflow-y: auto; overscroll-behavior: contain;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, .7); }
+#kwPop .kw-b { text-align: left; color: var(--text); font-size: 13px; line-height: 1.4; }
+#kwPop .kw-b p { margin: 0 0 6px; }
+#kwPop .kw-b .kw { color: var(--label); }
+#kwPop .kw-back { display: block; margin: 0 12px 10px auto; }
 
 /* gem sheet (tooltip + actions) and picker overlay */
 #gemSheet { position: fixed; z-index: 7; left: 0; right: 0; bottom: var(--bot); max-height: calc(86vh - var(--tabs-h)); overflow-y: auto;

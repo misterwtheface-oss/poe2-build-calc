@@ -87,7 +87,7 @@ def build(B):
         ids = []
         for _lab, lines in d['b']:
             for line in lines:
-                k = NUM.sub('#', line)
+                k = NUM.sub('#', B.StatText.clean(line))  # search text: keyword marks dropped
                 if k not in tix:
                     tix[k] = len(st)
                     st.append(k)

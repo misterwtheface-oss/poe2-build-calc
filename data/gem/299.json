@@ -1,1 +1,1 @@
-{"lv":{"1":{"h":[],"b":[["",["Supported Skills deal 10% less Damage with Hits","50% more Magnitude of Ignite inflicted with Supported Skills"]]]}},"d":"Supports any Skill that Hits, causing inflicted Ignites to deal more damage but its Hits to deal less damage."}
+{"lv":{"1":{"h":[],"b":[["",["Supported Skills deal 10% less Damage with [Hit|Hits]","50% more [BuffMagnitude|Magnitude] of [Ignite] inflicted with Supported Skills"]]]}},"d":"Supports any Skill that [Hit|Hits], causing inflicted [Ignite|Ignites] to deal more damage but its [Hit|Hits] to deal less damage."}

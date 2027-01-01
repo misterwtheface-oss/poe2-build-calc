@@ -78,8 +78,7 @@ def build(B, sh, passive):
             for p in paths:
                 add(p)
             r = B.StatText.__new__(B.StatText)
-            import statdesc  # noqa: F401  (on sys.path via StatText)
-            r.sd, r.by_stat = statdesc, by
+            r.sd, r.by_stat = B.statdesc_module(), by
             sd_cache[key] = r
         return sd_cache[key]
 
@@ -110,10 +109,10 @@ def build(B, sh, passive):
         sets = [ge['StatSet']] + list(ge['AdditionalStatSets'] or [])
         tip = {'lv': {}}
         if a and a['Description']:
-            tip['d'] = clean(a['Description'])
+            tip['d'] = B.StatText.keep(a['Description'])
         e = GE[SG[row]['GemEffects'][0]]
         if kind == 's' and e['SupportText']:
-            tip['d'] = clean(e['SupportText'])
+            tip['d'] = B.StatText.keep(e['SupportText'])
         for L in level_range:
             pl = gepl.get((ge['_index'], L)) or {}
             head = []

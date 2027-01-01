@@ -58,6 +58,53 @@ def check_exe_constants(spo):
 
 
 # ---------------------------------------------------------------- stat text
+KEYWORDS = None
+
+
+def keywords():
+    """KeywordPopups rows with a definition: the terms the game underlines in tooltips and explains on hover"""
+    global KEYWORDS
+    if KEYWORDS is None:
+        KEYWORDS = {r['Id']: r for r in table('KeywordPopups') if (r['Definition'] or '').strip() and r['Id'] != 'Test'}
+    return KEYWORDS
+
+
+def statdesc_module():
+    """the extract's stat renderer, its line cleaner swapped for StatText.keep so keyword terms survive"""
+    sys.path.insert(0, os.path.join(EX, 'sourcemap'))
+    import statdesc
+    statdesc.clean = lambda t: StatText.keep(t).replace('\\n', ' / ')  # the extract's line break -> ' / ' split
+    return statdesc
+
+
+def write_keywords():
+    """data/keywords.json: every keyword term the shipped text marks, plus the terms their definitions mark in turn"""
+    mark = re.compile(r'\[([A-Za-z][\w-]*)(?:\|[^\]"]+)?\]')
+    gdir = os.path.join(APP, 'data', 'gem')
+    files = [os.path.join(APP, 'data', k + '.json') for k in ('passive', 'atlas', 'gems', 'items')]
+    files += [os.path.join(gdir, f) for f in os.listdir(gdir)]
+    todo = set()
+    for fn in files:
+        todo.update(mark.findall(open(fn, encoding='utf-8').read()))
+    kw, out = keywords(), {}
+    items = set(mark.findall(open(files[3], encoding='utf-8').read())) & kw.keys()
+    assert not [k for k in items if re.search(r'\d', k)], 'a digit in a marked id breaks modText roll interpolation'
+    todo &= kw.keys()  # keep() marks only these; other brackets are names like '[DNT] ...'
+    while todo:
+        k = todo.pop()
+        if k in out:
+            continue
+        d = kw[k]['Definition']
+        for _ in range(4):  # nested <italic>{<rgb(..)>{text}} styling
+            d = re.sub(r'<[^<>{}]*>\{([^{}]*)\}', r'\1', d)
+        d = re.sub(r'<[^<>]*>|[{}]', '', d).replace('\r\n', '\n').strip()
+        out[k] = [StatText.clean(kw[k]['Term']), StatText.keep(d)]
+        todo.update(mark.findall(out[k][1]))
+    with open(os.path.join(APP, 'data', 'keywords.json'), 'w', encoding='utf-8') as f:
+        json.dump(dict(sorted(out.items())), f, separators=(',', ':'), ensure_ascii=False)
+    print(f'keywords: {len(out)} terms')
+
+
 class StatText:
     """passive / atlas stat lines from the decoded stat descriptions (reuses the extract's renderer logic)."""
 
@@ -67,10 +114,16 @@ class StatText:
         t = re.sub(r'\[([^\]|]+)\|([^\]]+)\]', r'\2', t)
         return re.sub(r'\[([^\]]+)\]', r'\1', t)
 
+    @staticmethod
+    def keep(t):
+        """clean, but a [Id|text] term the game defines in KeywordPopups stays marked: the in-game hover term (KWD-1)"""
+        kw = keywords()
+        t = re.sub(r'<\w+>\{([^{}]*)\}', r'\1', t or '')
+        return re.sub(r'\[([^\]|]+)(?:\|([^\]]+))?\]',
+                      lambda m: (f'[{m[1]}|{m[2]}]' if m[2] and m[2] != m[1] else f'[{m[1]}]') if m[1] in kw else (m[2] or m[1]), t)
+
     def __init__(self, files):
-        sys.path.insert(0, os.path.join(EX, 'sourcemap'))
-        import statdesc
-        self.sd = statdesc
+        self.sd = statdesc_module()
         self.by_stat = {}
         for fn in files:
             with open(os.path.join(EX, 'data', 'statdesc', fn), encoding='utf-8') as f:
@@ -542,6 +595,7 @@ def main():
     item_rels = build_items.build(sys.modules[__name__], sh, shipped)
     import build_gem_index
     build_gem_index.build(sys.modules[__name__])
+    write_keywords()
     sh.check([icon_rel, icon_lo_rel, frame_rel, abg_rel, *art.values(), *gem_rels, *[r for r in item_rels if r]])
     sh.write_provenance()
     if sh.errors:
@@ -549,7 +603,7 @@ def main():
         sys.exit(1)
     # data fetches carry one ?v= over the three data files (index.html data-v), scripts / styles via stamp_cache.py
     import hashlib
-    h = hashlib.md5(b''.join(open(os.path.join(APP, 'data', k + '.json'), 'rb').read() for k in ('passive', 'atlas', 'art', 'gems', 'items', 'gem_index'))).hexdigest()[:8]
+    h = hashlib.md5(b''.join(open(os.path.join(APP, 'data', k + '.json'), 'rb').read() for k in ('passive', 'atlas', 'art', 'gems', 'items', 'gem_index', 'keywords'))).hexdigest()[:8]
     idx = os.path.join(APP, 'index.html')
     html = open(idx, encoding='utf-8', newline='').read()
     html = re.sub(r'data-v="[^"]*"', f'data-v="?v={h}"', html, count=1)

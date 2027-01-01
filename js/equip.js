@@ -137,7 +137,7 @@
       im.attrReq(it).forEach((v, j) => { if (v) req.push([`${v} ${['Str', 'Dex', 'Int'][j]}`, v > attrs[j]]); });
       if (req.length) h += `<p class="req">${esc(T.req)} ${req.map(([s, bad]) => `<span class="${bad ? 'bad' : ''}">${esc(s)}</span>`).join(', ')}</p>`;
       h += `<p class="prop dim">${esc(T.ilvl)}: ${it.il}</p>`;
-      const sm = this.sk, link = s => sm.linkify(esc(s));
+      const sm = this.sk, link = s => KW.rich(s, x => sm.linkify(x));
       const imp = b.imp.flatMap((rw, k) => modText(im.mod(rw), it.imp[k] ?? 1));
       if (imp.length) h += sep + imp.map(l => `<p class="mod">${link(l)}</p>`).join('');
       const aug = [], bond = [];
@@ -232,7 +232,7 @@
       sk.sheet(h, acts, ch);
     },
     rollRow(lines, key, v, tier, del, label) {
-      return `<div class="eq-mod"><div class="eq-mt">${label ? `<em>${esc(label)}</em>` : ''}${lines.map(l => `<span>${esc(l)}</span>`).join('')}</div>
+      return `<div class="eq-mod"><div class="eq-mt">${label ? `<em>${esc(label)}</em>` : ''}${lines.map(l => `<span>${KW.rich(l)}</span>`).join('')}</div>
         <div class="eq-mc">${tier || ''}${key ? `<input type="range" min="0" max="100" value="${Math.round(v * 100)}" data-ch="${key}" aria-label="Roll">` : ''}
         ${del != null ? `<button class="btn" data-act="del:${del}" aria-label="Remove affix">Remove</button>` : ''}</div></div>`;
     },
@@ -281,7 +281,7 @@
       }
       const rows = [...seen.values()].map(r => {
         const m = im.mod(r), ts = im.tiers(slot, r), t = ts.indexOf(r) + 1;
-        return { row: r, n: (m.rg || m.hi || [m.id]).join(' / '), c: '', sub: `${m.n ? m.n + ' · ' : ''}T${t} of ${ts.length} · level ${m.lv}`, why: im.refuseMod(it, r), ico: '' };
+        return { row: r, n: KW.plain((m.rg || m.hi || [m.id]).join(' / ')), c: '', sub: `${m.n ? m.n + ' · ' : ''}T${t} of ${ts.length} · level ${m.lv}`, why: im.refuseMod(it, r), ico: '' };
       }).sort((a, b) => !!a.why - !!b.why || a.n.localeCompare(b.n));
       this.sk.picker(g === 1 ? 'Add prefix' : 'Add suffix', rows, r => {
         const why = im.addMod(slot, r, 1);
@@ -296,7 +296,7 @@
         const e = im.augCat(it, +row);
         if (!e) continue;
         kinds.add(a.k);
-        rows.push({ row: +row, n: a.n, c: a.k, sub: e.tx.join(' / '), why: im.refuseAug(slot, k, +row), warn: a.lv > lvl ? `Requires Level ${a.lv}` : '', ico: this.ico(a.i), lv: a.lv });
+        rows.push({ row: +row, n: a.n, c: a.k, sub: KW.plain(e.tx.join(' / ')), why: im.refuseAug(slot, k, +row), warn: a.lv > lvl ? `Requires Level ${a.lv}` : '', ico: this.ico(a.i), lv: a.lv });
       }
       rows.sort((a, b) => a.c.localeCompare(b.c) || a.lv - b.lv || a.n.localeCompare(b.n));
       const cur = it.aug[k];

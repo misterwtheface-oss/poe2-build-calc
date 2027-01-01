@@ -34,16 +34,14 @@ def build(B, sh, gems_shipped):
     it = json.load(open(os.path.join(EX, 'data', 'ot', 'it_resolved.json'), encoding='utf-8'))
     uniq = json.load(open(os.path.join(EX, 'data', 'unique_mods.json'), encoding='utf-8'))['uniques']
     CS = {c['Id']: c['Text'] for c in table('ClientStrings')}
-    sys.path.insert(0, os.path.join(EX, 'sourcemap'))
-    from statdesc import Renderer
-    R = Renderer()
+    R = B.statdesc_module().Renderer()
     clean = B.StatText.clean
     sid = lambda r: ST[r]['Id']
 
     def lines(stats):
         out = []
         for l in R.mod_lines(stats):
-            out.extend(clean(x).strip() for x in l.split(' / ') if x.strip())
+            out.extend(B.StatText.keep(x).strip() for x in l.split(' / ') if x.strip())
         return out
 
     def R_norm(t):
@@ -130,10 +128,10 @@ def build(B, sh, gems_shipped):
             continue
         # the wiki lists the base's implicit among the unique's lines: it is already on the base (imp), skip it
         bimp = set(bases[u['base']]['imp'])
-        imp_txt = {R_norm(l) for r in bimp for l in lines([(sid(MODS[r][f'Stat{i}']), *MODS[r][f'Stat{i}Value'])
+        imp_txt = {R_norm(clean(l)) for r in bimp for l in lines([(sid(MODS[r][f'Stat{i}']), *MODS[r][f'Stat{i}Value'])
                                                              for i in range(1, 9) if MODS[r].get(f'Stat{i}') is not None])}
         x = {'b': u['base'], 'm': [m['mod'] for m in u['mods'] if not (m['imp'] and m['mod'] in bimp)]}
-        tx = [clean(t) for t in u['text_only'] if R_norm(clean(t)) not in imp_txt]
+        tx = [B.StatText.keep(t) for t in u['text_only'] if R_norm(clean(t)) not in imp_txt]
         if tx:
             x['tx'] = tx
         if u.get('sockets'):

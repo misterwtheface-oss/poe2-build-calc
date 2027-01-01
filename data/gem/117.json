@@ -1,1 +1,1 @@
-{"lv":{"1":{"h":[],"b":[["",["Supported Skills cannot deal Critical Hits","Supported Spells deal 30% more Hit Damage"]]]}},"d":"Supports Spells that Hit, boosting their damage but preventing them from dealing Critical Hits."}
+{"lv":{"1":{"h":[],"b":[["",["Supported Skills cannot deal [Critical|Critical Hits]","Supported [Spell|Spells] deal 30% more [Hit] Damage"]]]}},"d":"Supports [Spell|Spells] that [Hit], boosting their damage but preventing them from dealing [Critical|Critical Hits]."}
