@@ -73,18 +73,28 @@
       s.so = Math.max(2, Math.min(5, n | 0));
       for (let k = s.so; k < 5; k++) s.sup[k] = null;
     }
-    sockets(s, level) { return s.src === 'gem' ? s.so : this.grantedSockets(this.grantedLevel(this.gem(s.g), level)); }
-    level(s, level) { return s.src === 'gem' ? s.lvl : this.grantedLevel(this.gem(s.g), level); }
+    sockets(s, level) { return s.src === 'gem' ? s.so : this.grantedSockets(this.level(s, level)); }
+    // granted: owner level = character level for passives, item level for items (DQ-13)
+    level(s, level) { return s.src === 'gem' ? s.lvl : this.grantedLevel(this.gem(s.g), s.own != null ? s.own : level); }
 
     // passive / ascendancy nodes with a granted skill (node.gs) appear and vanish with the allocation (GEM-2)
-    sync(tree) {
+    // ... and skills of equipped items (EQP-9): granted = ItemModel.granted() [{slot, g, own}], src 'item:<slot>:<gem row>'
+    sync(tree, granted) {
       const want = [];
       for (const id of tree.alloc.keys()) { const n = tree.nodes.get(id); if (n.gs != null && this.gems.has(n.gs)) want.push(id); }
+      const items = new Map();
+      for (const x of granted || this.lastGranted || []) if (this.gems.has(x.g)) items.set(`item:${x.slot}:${x.g}`, x);
+      if (granted) this.lastGranted = granted;
       const have = new Set(this.skills.filter(s => s.src !== 'gem').map(s => s.src));
-      this.skills = this.skills.filter(s => s.src === 'gem' || want.includes(s.src));
+      this.skills = this.skills.filter(s => s.src === 'gem' || want.includes(s.src) || items.has(s.src));
+      for (const s of this.skills) if (items.has(s.src)) s.own = items.get(s.src).own;
       for (const id of want) {
         if (have.has(id)) continue;
         this.skills.push({ g: tree.nodes.get(id).gs, src: id, sup: [null, null, null, null, null], asc: !!tree.nodes.get(id).a });
+      }
+      for (const [src, x] of items) {
+        if (have.has(src)) continue;
+        this.skills.push({ g: x.g, src, own: x.own, sup: [null, null, null, null, null], item: true });
       }
     }
 
@@ -150,7 +160,7 @@
     }
 
     toJSON() { return this.skills.map(s => (s.src === 'gem' ? { g: s.g, lvl: s.lvl, so: s.so, sup: s.sup, shut: s.shut || undefined } : { src: s.src, sup: s.sup, shut: s.shut || undefined })); }
-    load(list, tree) {
+    load(list, tree, granted) {
       this.skills = [];
       for (const s of list || []) {
         const sup = (s.sup || []).slice(0, 5).map(r => (r != null && this.isSupport(r) ? r : null));
@@ -159,12 +169,15 @@
           const g = this.gem(s.g);
           if (!g || g.k === 's') continue;
           this.skills.push({ g: s.g, lvl: Math.max(this.l0(g), Math.min(this.maxLevel(g), s.lvl | 0 || 1)), so: Math.max(2, Math.min(5, s.so | 0 || 5)), sup, src: 'gem', shut: !!s.shut });
+        } else if (typeof s.src === 'string' && s.src.startsWith('item:')) {
+          const g = +s.src.split(':')[2];
+          if (this.gem(g)) this.skills.push({ g, src: s.src, sup, item: true, shut: !!s.shut });
         } else if (tree && tree.alloc.has(s.src) && tree.nodes.get(s.src).gs != null) {
           const n = tree.nodes.get(s.src);
           this.skills.push({ g: n.gs, src: s.src, sup, asc: !!n.a, shut: !!s.shut });
         }
       }
-      if (tree) this.sync(tree);
+      if (tree) this.sync(tree, granted || []);
     }
   }
 

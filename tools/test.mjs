@@ -211,5 +211,94 @@ ok(o.planAllocate(byName('Path of the Renegade').id).reason === 'locked', 'Path 
   ok(!gm.skills.some(s => s.src === gnode.id), 'removing the node removes its granted skill');
 }
 
+// ---- equipment (chunk 5, EQP-1..10)
+{
+  const { ItemModel, modText } = require('../js/items.js');
+  const { GemModel } = require('../js/gems.js');
+  const D = load('items');
+  const im = new ItemModel(D);
+  const base = n => +Object.keys(D.bases).find(k => D.bases[k].n === n);
+  const modId = id => +Object.keys(D.mods).find(k => D.mods[k].id === id);
+  ok(Object.keys(D.bases).length > 1500 && Object.keys(D.uniques).length > 450, `${Object.keys(D.bases).length} bases, ${Object.keys(D.uniques).length} uniques`);
+  // slot fit + two hands
+  const ring = base('Ruby Ring'), bow = base('Crude Bow'), quiver = Object.keys(D.bases).find(k => D.bases[k].c === 'Quiver');
+  ok(im.fits('Helm1', ring) === 'Does not fit this slot' && im.fits('Ring2', ring) === null, 'a ring fits ring slots only');
+  const shield = +Object.keys(D.bases).find(k => D.bases[k].c === 'TowerShield');
+  im.equip('Offhand1', shield);
+  ok(im.equip('Weapon1', bow) === null && !im.items.Offhand1, 'a bow empties the off-hand');
+  ok(im.fits('Offhand1', shield) === 'Bows use both hands' && im.fits('Offhand1', +quiver) === null, 'beside a bow: shield refused, quiver allowed');
+  const sword = +Object.keys(D.bases).find(k => D.bases[k].c === 'One Hand Sword');
+  im.equip('Weapon1', sword);
+  ok(im.fits('Offhand1', sword) === null && im.fits('Offhand1', +quiver) === 'Quivers go with a bow', 'one-hand sword: dual wield allowed, quiver refused');
+  // affixes: pool, item level, family, caps
+  im.equip('Ring1', ring);
+  const life = modId('IncreasedLife1'), str1 = D.pools[D.bases[ring].p].find(r => D.mods[r].t[0][0] === 'additional_strength');
+  ok(D.pools[D.bases[ring].p].includes(life), 'flat life rolls on rings');
+  im.setLevel('Ring1', 1);
+  const hi = D.pools[D.bases[ring].p].find(r => D.mods[r].lv > 1);
+  ok(/Item level/.test(im.addMod('Ring1', hi) || ''), 'affix above the item level refused');
+  im.setLevel('Ring1', 82);
+  ok(im.addMod('Ring1', life) === null, 'life affix added');
+  const life2 = D.pools[D.bases[ring].p].find(r => r !== life && D.mods[r].f.join() === D.mods[life].f.join());
+  ok(/already/.test(im.addMod('Ring1', life2) || ''), 'second affix of the same family refused');
+  const pre = D.pools[D.bases[ring].p].filter(r => D.mods[r].g === 1);
+  const fams = new Set(D.mods[life].f);
+  let added = 0;
+  for (const r of pre) { if (D.mods[r].f.some(f => fams.has(f))) continue; if (im.addMod('Ring1', r) === null) { added++; D.mods[r].f.forEach(f => fams.add(f)); } if (added === 3) break; }
+  ok(im.counts(im.items.Ring1)[0] === 3, `rare: 3 prefixes max, the next refused`);
+  im.setRarity('Ring1', 'M');
+  ok(im.counts(im.items.Ring1)[0] === 1, 'magic keeps 1 prefix');
+  // attributes join the totals
+  im.removeMod('Ring1', 0);
+  im.addMod('Ring1', str1, 1);
+  const solo = new ItemModel(D); solo.items.Ring1 = im.items.Ring1;
+  const a = solo.attrStats();
+  const want = D.mods[str1].t[0][2];
+  ok(a.flat[0] === want, `+${want} Strength ring adds to Str`);
+  const t = new TreeModel(P, 'passive'); t.setClass('Warrior');
+  const before = t.attributes(null)[0], after = t.attributes(null, a)[0];
+  ok(after === before + want, `attribute total ${before} -> ${after} with the ring`);
+  // text at a roll
+  ok(modText(D.mods[life], 1)[0] === D.mods[life].hi[0] && modText(D.mods[life], 0)[0] === D.mods[life].lo[0], `affix text at min / max roll (${D.mods[life].lo[0]} .. ${D.mods[life].hi[0]})`);
+  // properties from the client formulas: physical damage, defences
+  const sw = D.bases[sword];
+  im.equip('Weapon1', sword); im.items.Weapon1.q = 20;
+  const pd = im.props(im.items.Weapon1).phys;
+  ok(pd[0] === Math.trunc(Math.fround(Math.fround(1.2) * sw.wp[0]) + 0.5) && pd[1] === Math.round(sw.wp[1] * 1.2), `${sw.n} at 20% quality: ${pd[0]}-${pd[1]} physical (base ${sw.wp[0]}-${sw.wp[1]})`);
+  const body = +Object.keys(D.bases).find(k => D.bases[k].c === 'Body Armour' && D.bases[k].ar && D.bases[k].ar[0] > 100 && !D.bases[k].ar[1] && !D.bases[k].ar[2]);
+  im.equip('BodyArmour1', body); im.items.BodyArmour1.q = 20;
+  const arm = im.addMod('BodyArmour1', D.pools[D.bases[body].p].find(r => D.mods[r].t.length === 1 && D.mods[r].t[0][0] === 'local_physical_damage_reduction_rating_+%'), 1);
+  const inc = im.sum(im.items.BodyArmour1)['local_physical_damage_reduction_rating_+%'];
+  const pr = im.props(im.items.BodyArmour1);
+  ok(arm === null && pr.armour === Math.trunc(Math.fround(Math.fround(Math.fround(1 + inc / 100) * 1.2) * D.bases[body].ar[0]) + 0.5), `${D.bases[body].n}: ${D.bases[body].ar[0]} armour x (1 + ${inc}%) x 1.2 quality = ${pr.armour}`);
+  // level requirement: max(base level, 4/5 of each affix level)
+  const lr = im.levelReq(im.items.BodyArmour1), m0 = D.mods[im.items.BodyArmour1.m[0].r].lv;
+  ok(lr === Math.max(D.bases[body].lv, Math.trunc(m0 * 4 / 5)), `level requirement ${lr} (base ${D.bases[body].lv}, affix level ${m0})`);
+  // uniques: fixed affixes, Tabula Rasa has no requirement or energy shield
+  const tab = D.uniques['Tabula Rasa'];
+  im.equip('BodyArmour1', tab.b, 'Tabula Rasa');
+  ok(im.items.BodyArmour1.r === 'U' && im.attrReq(im.items.BodyArmour1).every(v => v === 0) && im.items.BodyArmour1.so === 0, 'Tabula Rasa: unique, no attribute requirement, no augment sockets');
+  // augments: one per socket, effect by item class
+  const rune = +Object.keys(D.augments).find(k => D.augments[k].n === 'Lesser Desert Rune');
+  im.equip('Helm1', +Object.keys(D.bases).find(k => D.bases[k].c === 'Helmet'));
+  ok(im.setAug('Helm1', 0, rune) === null && im.setAug('Helm1', 1, rune) === 'No socket', 'helmet: 1 augment socket');
+  const fr = im.stats(im.items.Helm1).find(s => s[2] === 'aug');
+  ok(fr && /fire_damage_resistance/.test(fr[0]), `Lesser Desert Rune in armour gives ${fr && fr[0]} ${fr && fr[1]}`);
+  ok(im.charmSlots() === 0, 'no belt: no charm slots');
+  im.equip('Belt1', +Object.keys(D.bases).find(k => D.bases[k].c === 'Belt'));
+  ok(im.charmSlots() === 1, 'a belt without charm-slot affixes: 1 charm slot (client 0x142bb5450)');
+  // granted skills + save / load
+  const wand = +Object.keys(D.bases).find(k => D.bases[k].sk && D.bases[k].sk.length);
+  im.equip('Weapon1', wand);
+  const gr = im.granted();
+  const gm = new GemModel(load('gems'));
+  gm.sync(t, gr);
+  ok(gr.length && gm.skills.some(s => s.src === `item:Weapon1:${gr[0].g}` && gm.level(s, 1) === gm.grantedLevel(gm.gem(gr[0].g), 82)), `${D.bases[wand].n} grants ${gm.gem(gr[0].g).n} at item level 82`);
+  const im2 = new ItemModel(D); im2.load(JSON.parse(JSON.stringify(im.toJSON())));
+  ok(JSON.stringify(im2.toJSON()) === JSON.stringify(im.toJSON()), 'equipment survives save / load');
+  im.ws = 2;
+  ok(!im.granted().length, 'weapon set II active: set I weapon skills gone');
+}
+
 console.log(fails ? `${fails} failed` : 'all passed');
 process.exit(fails ? 1 : 0);

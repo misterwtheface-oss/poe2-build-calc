@@ -18,7 +18,7 @@
     get gm() { return this.ctx.gems; }
     get txt() { return this.gm.data.txt; }
     level() { return this.ctx.tree().level; }
-    attrs() { return this.ctx.tree().attributes(this.gm.data.attrOpt); }
+    attrs() { return this.ctx.tree().attributes(this.gm.data.attrOpt, this.ctx.itemAttrs && this.ctx.itemAttrs()); }
 
     // ---- art: three sheets, loaded on the first visit (their natural size is needed for the background maths)
     load() { return this.loading || (this.loading = this.loadSheets()); }
@@ -108,7 +108,7 @@
       const geo = shut ? COL : EXP;
       // active socket: the gem's own art in the white ring, or the ascendancy badge for a granted skill
       const ad = shut ? 70 : 97;
-      if (asc) h += `<button class="sk-act" data-gem="${i}" style="${this.mid(geo.act[0], geo.act[1], shut ? 60 : 77, shut ? 60 : 77, this.spr('panel', 'SkillPanelAscendancyIcon', shut ? 60 : 77, shut ? 60 : 77))}"></button>`;
+      if (asc) h += `<button class="sk-act" data-gem="${i}" style="${this.mid(geo.act[0], geo.act[1], shut ? 60 : 77, shut ? 60 : 77, this.spr('panel', s.item ? 'SkillPanelItemIcon' : 'SkillPanelAscendancyIcon', shut ? 60 : 77, shut ? 60 : 77))}"></button>`;
       else {
         h += `<i style="${this.mid(geo.act[0], geo.act[1], ad, ad, this.spr('panel', shut ? 'SkillPanelSocketActiveCollapseWhite' : 'SkillPanelSocketActiveExpandWhite', ad, ad))}"></i>`;
         h += `<button class="sk-act" data-gem="${i}" style="${this.mid(geo.act[0], geo.act[1], ad * 0.7, ad * 0.7, g.it ? this.spr('items', g.it, ad * 0.7, ad * 0.7) : '')}"></button>`;
@@ -215,7 +215,7 @@
         const b = e.target.closest('button');
         if (!b) return;
         if (b.dataset.x) return this.closePicker();
-        if (b.dataset.pick && this.onPick && !b.disabled) this.onPick(+b.dataset.pick);
+        if (b.dataset.pick && this.onPick && !b.disabled) this.onPick(isNaN(+b.dataset.pick) ? b.dataset.pick : +b.dataset.pick);
       });
     },
     changed() { this.ctx.save(); this.render(); },
@@ -239,7 +239,8 @@
         for (let x = gm.l0(g); x <= gm.maxLevel(g); x++) opts.push(`<option${x === L ? ' selected' : ''}>${x}</option>`);
         h += `<label>Gem level <select data-ch="lvl">${opts.join('')}</select></label>`;
         h += `<label>Support sockets <select data-ch="so">${[2, 3, 4, 5].map(x => `<option${x === s.so ? ' selected' : ''}>${x}</option>`).join('')}</select></label>`;
-      } else h += `<p class="dim">Granted by ${esc(this.ctx.tree().nodes.get(s.src).n)}: level and sockets follow the character level</p>`;
+      } else if (s.item) h += `<p class="dim">Granted by ${esc(this.ctx.itemName ? this.ctx.itemName(s.src) : 'an item')}: level follows the item level</p>`;
+      else h += `<p class="dim">Granted by ${esc(this.ctx.tree().nodes.get(s.src).n)}: level and sockets follow the character level</p>`;
       h += `</div><div class="sk-btns"><button class="btn" data-act="up">Move up</button><button class="btn" data-act="down">Move down</button>`;
       if (isGem) h += `<button class="btn danger" data-act="rm">Remove skill</button>`;
       h += `</div>`;
@@ -270,14 +271,23 @@
     },
 
     // ---- pickers (house style: overlay list, search + one drop-down filter)
-    picker(title, rows, onPick) {
+    // shared by the Skills and Equipment screens: rows {row, g | (n, c, ico html), sub, why, warn}; filters = [[value, label]]
+    // for the drop-down (default: gem colours)
+    picker(title, rows, onPick, filters) {
       this.onPick = onPick;
-      const p = this.pickEl;
+      const p = this.pickEl, sel = p.querySelector('select');
+      if (this.colourOpts == null) this.colourOpts = sel.innerHTML;
+      sel.innerHTML = filters ? filters.map(([v, t]) => `<option value="${esc(v)}">${esc(t)}</option>`).join('') : this.colourOpts;
+      sel.hidden = !!filters && filters.length < 3;
       p.querySelector('.ptitle').textContent = title;
       p.querySelector('input').value = '';
-      p.querySelector('select').value = '';
-      p.querySelector('.plist').innerHTML = rows.map(r => `<button class="prow${r.why ? ' off' : ''}" data-pick="${r.row}" data-n="${esc(r.g.n.toLowerCase())}" data-c="${r.g.c}"${r.why ? ' disabled' : ''}>
-        <i style="--u:0.6px;${this.icon(r.g, 52)}"></i><span><b>${esc(r.g.n)}</b><em>${esc(r.sub)}</em>${r.why ? `<em class="bad">${esc(r.why)}</em>` : r.warn ? `<em class="bad">${esc(r.warn)}</em>` : ''}</span></button>`).join('');
+      sel.value = '';
+      p.querySelector('.plist').innerHTML = rows.map(r => {
+        const n = r.g ? r.g.n : r.n, c = r.g ? r.g.c : r.c;
+        const ico = r.ico != null ? r.ico : `<i style="--u:0.6px;${this.icon(r.g, 52)}"></i>`;
+        return `<button class="prow${r.why ? ' off' : ''}" data-pick="${r.row}" data-n="${esc(n.toLowerCase())}" data-c="${esc(c)}"${r.why ? ' disabled' : ''}>
+        ${ico}<span><b${r.cls ? ` class="${r.cls}"` : ''}>${esc(n)}</b><em>${esc(r.sub)}</em>${r.why ? `<em class="bad">${esc(r.why)}</em>` : r.warn ? `<em class="bad">${esc(r.warn)}</em>` : ''}</span></button>`;
+      }).join('');
       p.hidden = false;
       document.body.classList.add('pick-open');
     },

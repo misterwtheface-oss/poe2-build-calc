@@ -100,8 +100,10 @@
     // attribute totals (TRE-11, D-027): client Stat_Strength / Dexterity / Intelligence (extract 17) with the sources the
     // planner has: class base (starting_attribute_*), flat stats of allocated nodes, the pick on each attribute node
     // (PassiveSkills generic_attribute_*, opt = {s, d, i} values); total = max(0, round half away((100 + %) x flat / 100))
-    attributes(opt) {
+    // extra = {flat, pct} from equipment (ItemModel.attrStats, EQP-8)
+    attributes(opt, extra) {
       const flat = this.cls ? [this.cls.str, this.cls.dex, this.cls.int] : [0, 0, 0], pct = [0, 0, 0];
+      if (extra) for (let j = 0; j < 3; j++) { flat[j] += extra.flat[j]; pct[j] += extra.pct[j]; }
       const idx = { s: 0, d: 1, i: 2 };
       for (const id of this.alloc.keys()) {
         const n = this.nodes.get(id);

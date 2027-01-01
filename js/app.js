@@ -6,6 +6,7 @@
   const POOL_LABEL = { main: 'Passive', w1: 'Weapon set I', w2: 'Weapon set II', asc: 'Ascendancy', atlas: 'Atlas' };
   const POOL_SHORT = { main: 'Pts', w1: 'Set I', w2: 'Set II', asc: 'Asc' };
   const SET_POOL = ['main', 'w1', 'w2'];
+  const SCREENS = ['skills', 'equip']; // non-tree screens (the passive tree stays the model behind them)
   const st = { tree: 'passive', set: 0, models: {}, view: null, art: null, sel: null };
 
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -23,14 +24,20 @@
     st.models.atlas.load(saved.atlas);
     if (!st.models.passive.cls) st.models.passive.setClass(passive.classes[0].name);
     st.gems = new GemModel(gems);
-    st.gems.load(saved.skills, st.models.passive);
-    st.skills = new SkillsUI({ gems: st.gems, tree: () => st.models.passive, save, toast });
+    st.savedEquip = saved.equip || null;
+    if (st.savedEquip && Object.keys(st.savedEquip.items || {}).length) await ensureItems(); // totals + item skills need them
+    st.gems.load(saved.skills, st.models.passive, st.items ? st.items.granted() : []);
+    st.skills = new SkillsUI({ gems: st.gems, tree: () => st.models.passive, save, toast, itemAttrs, itemName: src => st.equip ? st.equip.itemName(src) : 'an item' });
     st.skills.bind($('#skills'), $('#gemSheet'), $('#picker'));
+    st.equip = new EquipUI({ items: () => st.items, gems: st.gems, skills: st.skills, level: () => st.models.passive.level,
+      attrs: () => st.models.passive.attributes(st.gems.data.attrOpt, itemAttrs()), toast,
+      changed: () => { st.gems.sync(st.models.passive, st.items.granted()); save(); } });
+    st.equip.bind($('#equip'));
     st.tree = saved.tree === 'atlas' ? 'atlas' : 'passive';
-    st.screen = saved.screen === 'skills' ? 'skills' : st.tree;
+    st.screen = SCREENS.includes(saved.screen) ? saved.screen : st.tree;
     // #t=atlas&v=x,y,zoom opens a tree at a camera position (shareable view; screenshot checks)
     const hp = new URLSearchParams(location.hash.slice(1));
-    if (hp.get('t')) { st.screen = hp.get('t') === 'skills' ? 'skills' : hp.get('t') === 'atlas' ? 'atlas' : 'passive'; if (st.screen !== 'skills') st.tree = st.screen; }
+    if (hp.get('t')) { st.screen = SCREENS.includes(hp.get('t')) ? hp.get('t') : hp.get('t') === 'atlas' ? 'atlas' : 'passive'; if (!SCREENS.includes(st.screen)) st.tree = st.screen; }
     st.cam = hp.get('v') && hp.get('v').split(',').map(Number);
     st.openAsc = hp.has('asc');
     st.focus = +hp.get('n') || null;
@@ -45,8 +52,20 @@
   function model() { return st.models[st.tree]; }
   function save() {
     localStorage.setItem(KEY, JSON.stringify({ tree: st.tree, screen: st.screen, set: st.set, passive: st.models.passive.toJSON(),
-      atlas: st.models.atlas.toJSON(), skills: st.gems ? st.gems.toJSON() : [] }));
+      atlas: st.models.atlas.toJSON(), skills: st.gems ? st.gems.toJSON() : [], equip: st.items ? st.items.toJSON() : st.savedEquip }));
   }
+  // equipment data (data/items.json, ~285 KB gzip) loads on the first Equipment visit or when the saved build has items
+  function ensureItems() {
+    if (!st.itemsP) {
+      const v = document.documentElement.dataset.v || '';
+      st.itemsP = fetch(`data/items.json${v}`).then(r => r.json()).then(d => {
+        st.items = new ItemModel(d);
+        st.items.load(st.savedEquip);
+      });
+    }
+    return st.itemsP;
+  }
+  function itemAttrs() { return st.items ? st.items.attrStats() : null; }
 
   // ---- tooltip header: the game's 3-slice passive headers, cut from the frames sheet once
   function headerArt() {
@@ -232,7 +251,7 @@
         <label>Class <select id="fCls">${cls.map(c => `<option${m.cls && m.cls.name === c.name ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}</select></label>
         <label>Ascendancy <select id="fAsc"><option value="">None</option>${(m.cls ? m.cls.asc : []).map(a => `<option value="${a.id}"${m.asc === a.id ? ' selected' : ''}>${esc(a.name)}</option>`).join('')}</select></label>
         <div class="row"><span>Character level (from points spent)</span><b class="ro">${m.level}</b></div>
-        <div class="row"><span>Attributes (class + passives)</span><b class="ro">${attrLine(m)}</b></div>
+        <div class="row"><span>Attributes (class + passives + items)</span><b class="ro">${attrLine(m)}</b></div>
         <label class="chk"><input id="fQ" type="checkbox"${m.quests ? ' checked' : ''}> Count campaign quest points</label>
         <div class="row"><span>Spend points on</span><div class="seg" id="fSet">${['Main tree', 'Set I', 'Set II'].map((t, i) => `<button data-set="${i}"${st.set === i ? ' class="on"' : ''}>${t}</button>`).join('')}</div></div>
         <label>Find passives <input id="fFind" type="search" placeholder="Name or stat" value="${esc(st.find || '')}"></label>
@@ -252,7 +271,7 @@
     $('#fReset').onclick = () => { m.reset(); after(); toast('Tree reset'); };
   }
   function attrLine(m) {
-    const a = m.attributes(st.gems.data.attrOpt), un = m.unpicked();
+    const a = m.attributes(st.gems.data.attrOpt, itemAttrs()), un = m.unpicked();
     return `Str ${a[0]} · Dex ${a[1]} · Int ${a[2]}${un ? ` <span class="bad">(${un} unassigned)</span>` : ''}`;
   }
   function after(rebuild) { save(); points(); if (rebuild) panel(); if (st.sel) card(); st.view.draw(); }
@@ -271,13 +290,19 @@
 
   function switchTree(t) {
     st.screen = t;
-    const sk = t === 'skills';
-    st.tree = sk ? 'passive' : t;
+    const sk = t === 'skills', eq = t === 'equip', other = sk || eq;
+    st.tree = other ? 'passive' : t;
     st.sel = null; $('#card').hidden = true; $('#tip').hidden = true;
     document.querySelectorAll('.seg [data-tree]').forEach(b => b.classList.toggle('on', b.dataset.tree === t));
     document.body.dataset.tree = t;
-    $('#skills').hidden = !sk; $('#stage').hidden = sk;
-    if (sk) { if (!st.view.m) st.view.setModel(model()); st.skills.show($('#skills')); panel(); points(); save(); return; }
+    $('#skills').hidden = !sk; $('#equip').hidden = !eq; $('#stage').hidden = other;
+    if (other) {
+      if (!st.view.m) st.view.setModel(model());
+      st.skills.closeSheet(); st.skills.closePicker();
+      if (sk) st.skills.show($('#skills'));
+      else ensureItems().then(() => st.equip.show($('#equip')));
+      panel(); points(); save(); return;
+    }
     st.skills.closeSheet(); st.skills.closePicker();
     st.view.preview = null; st.view.selected = null;
     st.view.setModel(model());
@@ -305,7 +330,7 @@
       const b = e.target.closest('[data-pick]');
       if (b && st.sel) { model().attrPick[st.sel.id] = st.lastPick = b.dataset.pick; after(); }
     });
-    addEventListener('resize', () => { if (st.screen === 'skills') st.skills.render(); });
+    addEventListener('resize', () => { if (st.screen === 'skills') st.skills.render(); if (st.screen === 'equip') st.equip.render(); });
     addEventListener('keydown', e => {
       if (e.key !== 'Escape') return;
       if (!$('#picker').hidden) return st.skills.closePicker();

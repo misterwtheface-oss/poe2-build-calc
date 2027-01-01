@@ -81,7 +81,7 @@ body.card-open .float { display: none; }
 }
 
 /* ---- Skills screen (GEM-1): the game's Skills panel art; card pieces positioned in art pixels x --u */
-#skills { position: fixed; inset: 48px 0 0 0; overflow-y: auto; overflow-x: hidden; background: #0d0b09; padding: 8px 0 calc(24px + env(safe-area-inset-bottom)); }
+#skills, #equip { position: fixed; inset: 48px 0 0 0; overflow-y: auto; overflow-x: hidden; background: #0d0b09; padding: 8px 0 calc(24px + env(safe-area-inset-bottom)); }
 .sk-col { margin: 0 auto; display: grid; gap: calc(var(--u) * 14); }
 .sk-tabs { display: flex; justify-content: space-between; }
 .sk-tab { border: 0; cursor: pointer; color: #b9a983; font-size: max(11px, calc(var(--u) * 24)); font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; padding: 0; }
@@ -141,3 +141,43 @@ body.card-open .float { display: none; }
 @media (min-width: 900px) {
   #gemSheet { left: auto; width: 380px; top: 56px; bottom: auto; max-height: calc(100vh - 64px); align-content: start; }
 }
+
+/* ---- Equipment screen (EQP-1): the game's paper doll in its own 78 px cells x --u, inventory panel art */
+.eq-col { margin: 0 auto; display: grid; gap: 10px; }
+.eq-head { display: flex; align-items: center; gap: 10px; background: #15120d; border: 1px solid #3d3425; border-radius: 3px; padding: 6px 8px; }
+.eq-sets { display: flex; gap: 4px; flex: none; }
+.eq-set { border: 0; padding: 0; cursor: pointer; }
+.eq-sum { color: #c8b68e; font-size: 13px; line-height: 1.4; }
+.eq-doll { position: relative; width: 100%; background: radial-gradient(ellipse at 50% 40%, #1b1610, #0d0b09 70%); border: 1px solid #2a241a; border-radius: 3px; }
+.eq-slot { position: absolute; padding: 0; cursor: pointer; display: flex; align-items: center; justify-content: center;
+  background: rgba(8, 7, 5, 0.85); border: 1px solid #3a3124; border-radius: 2px; overflow: hidden; }
+.eq-slot.empty { background: transparent; border: 0; }
+.eq-slot.empty i { display: block; opacity: 0.9; }
+.eq-slot img { max-width: 100%; max-height: 100%; image-rendering: auto; }
+.eq-slot span { color: var(--dim); font-size: 11px; padding: 2px; text-align: center; }
+.eq-slot.r-Magic { border-color: #4b5696; background: rgba(20, 24, 48, 0.8); }
+.eq-slot.r-Rare { border-color: #8a7a3a; background: rgba(40, 34, 14, 0.8); }
+.eq-slot.r-Unique { border-color: #8a4a22; background: rgba(44, 22, 10, 0.8); }
+.eq-slot.bad { box-shadow: inset 0 0 0 2px var(--bad); }
+.eq-slot.over { opacity: 0.45; }
+.eq-hint { color: var(--dim); text-align: center; font-size: 12px; margin: 0; }
+.eq-ico { width: 40px; height: 40px; display: flex !important; align-items: center; justify-content: center; border-radius: 3px !important; background: #0b0907; }
+.eq-ico img { max-width: 40px; max-height: 40px; }
+.hdr.two { height: 54px; }
+.hdr.two .hM { flex-direction: column; line-height: 1.15; }
+.hdr-Magic .hM { color: #8888ff; } .hdr-Rare .hM { color: #ffff77; } .hdr-Unique .hM { color: #af6025; }
+.tb.item .prop { color: var(--dim); }
+.tb.item .prop b { color: #e8e2d4; font-weight: 600; }
+.tb.item .prop b.aug { color: var(--mod); }
+.tb.item .mod.aug { color: #5fb0e8; }
+.tb.item .mod.prov { font-style: italic; opacity: 0.8; }
+.el-fire { color: #d4503a !important; } .el-cold { color: #5a8ed8 !important; } .el-lightning { color: #e4cf45 !important; } .el-chaos { color: #c050b0 !important; }
+.sep { display: block; height: 8px; margin: 6px auto; width: 80%; background-size: 100% 100%; background-repeat: no-repeat; }
+.eq-mods { display: grid; gap: 6px; padding: 8px 4px 0; }
+.eq-mod { background: #14110c; border: 1px solid #2a241a; border-radius: 4px; padding: 6px 8px; display: grid; gap: 6px; }
+.eq-mt { display: grid; color: var(--mod); font-size: 13px; }
+.eq-mt em { font-style: normal; color: var(--dim); font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; }
+.eq-mc { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.eq-mc select { background: #0f0d0a; border: 1px solid var(--edge); border-radius: 4px; padding: 6px; color: var(--text); }
+.eq-mc input[type=range] { flex: 1; min-width: 120px; accent-color: #c8aa6e; }
+.sk-btns .btn:disabled { opacity: 0.45; cursor: default; }
