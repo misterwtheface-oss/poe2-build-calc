@@ -228,7 +228,12 @@ def build(B, sh, gems_shipped):
             missing.append(dds)
             return None
         if key not in pics:
-            pics[key] = sh.ship(src, 'items', key, size=64 * max(w, h), quality=82)
+            # flask art is a strip of three fill states (empty, half, full) side by side: ship the full one
+            from PIL import Image
+            with Image.open(os.path.join(EX, src)) as im:
+                iw, ih = im.size
+            box = (iw * 2 // 3, 0, iw, ih) if iw * h > 2 * ih * w else None
+            pics[key] = sh.ship(src, 'items', key, size=64 * max(w, h), quality=82, box=box)
         return sh.ver(pics[key]) if pics[key] else None
 
     def art_key(dds):
@@ -256,16 +261,18 @@ def build(B, sh, gems_shipped):
         for part in ('Left', 'Middle', 'Right'):
             panel.append((f'hdr.{rid}.{part}', B.sprite(ui + f['hdr'] + part, k4=False)))
         panel.append((f'sep.{rid}', B.sprite(f['sep'], k4=False)))
-    for k in ('InventoryPanel/InventorySquare', 'InventoryPanel/InventoryPanelWeaponSwap1Active',
-              'InventoryPanel/InventoryPanelWeaponSwap1Inactive', 'InventoryPanel/InventoryPanelWeaponSwap2Active',
-              'InventoryPanel/InventoryPanelWeaponSwap2Inactive', 'InventoryPanel/InventoryPanelRingSlot',
+    for k in ('InventoryPanel/InventoryPanelWeaponSwap1Active', 'InventoryPanel/InventoryPanelWeaponSwap1Inactive',
+              'InventoryPanel/InventoryPanelWeaponSwap2Active', 'InventoryPanel/InventoryPanelWeaponSwap2Inactive',
               'InventoryPanel/TabInventoryActive', 'InventoryPanel/TabInventoryInactive'):
         panel.append((k.split('/')[-1], B.sprite(ui + k, k4=False)))
-    for k in ('Helmet', 'Body', 'Gloves', 'Boots', 'Ring', 'Amulet', 'Belt'):
-        panel.append((f'slot.{k}', B.sprite(ui + 'SkillPanel/ItemSlot' + k, k4=False)))
-    for k in ('SlotWeapon', 'SlotFlask'):
-        panel.append((f'slot.{k[4:]}', B.sprite(ui + 'ConsoleNew/CharacterMenu/' + k, k4=False)))
+    # flask + charm frames of the inventory panel (4K art, drawn at their 1x size)
+    for k in ('InventoryPanelPotionLifeLeft', 'InventoryPanelPotionManaRight', 'InventoryPanelCharmSlots3x1', 'InventoryPanelCharmBlocker'):
+        panel.append((k, B.sprite(ui + 'InventoryPanel/' + k)))
     pa_rel, pa_frames = sh.sheet(panel, 'items', 'panel', quality=90)
+    # the inventory panel backdrop (statues + the ten slot frames baked in), 4K; its 1x box is what the layout uses
+    bg_dds, bg_box = B.sprite(ui + 'InventoryPanel/InventoryPanelUpperBackground')
+    bg1 = B.sprite(ui + 'InventoryPanel/InventoryPanelUpperBackground', k4=False)[1]
+    bg_rel = sh.ship(bg_dds, 'items', 'inventory_bg', quality=82, box=bg_box)
 
     lab = {'phys': 'ItemDisplayWeaponPhysicalDamage', 'fire': 'ItemDisplayWeaponFireDamage', 'cold': 'ItemDisplayWeaponColdDamage',
            'lightning': 'ItemDisplayWeaponLightningDamage', 'chaos': 'ItemDisplayWeaponChaosDamage',
@@ -281,9 +288,10 @@ def build(B, sh, gems_shipped):
             'cats': cats, 'slots': {k: {'inv': v, 'r': doll[k]} for k, v in slot_inv.items()}, 'cell': cell,
             'rarity': rar, 'frames': frames, 'fracLv': [frac['Value'], frac['Divisor']],
             'attr': {'flat': attr_flat, 'pct': attr_pct}, 'txt': txt,
-            'art': {'panel': {'src': sh.ver(pa_rel), 'f': pa_frames}}}
+            'art': {'panel': {'src': sh.ver(pa_rel), 'f': pa_frames},
+                    'bg': {'src': sh.ver(bg_rel), 'w': bg1[2] - bg1[0], 'h': bg1[3] - bg1[1]}}}
     with open(os.path.join(B.APP, 'data', 'items.json'), 'w', encoding='utf-8') as f:
         json.dump(meta, f, separators=(',', ':'), ensure_ascii=False)
     print(f'items: {len(bases)} bases in {len(classes)} classes, {len(pools)} affix pools, {len(mods)} affixes '
           f'({no_text} without text), {len(uniques)} uniques, {len(augments)} augments, {len(pics)} pictures')
-    return [pa_rel, *pics.values()]
+    return [pa_rel, bg_rel, *pics.values()]

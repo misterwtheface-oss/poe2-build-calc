@@ -262,13 +262,20 @@ def build(B, sh, passive):
                   'SkillPanelSocketSupportRed', 'SkillPanelSocketSupportGreen', 'SkillPanelSocketSupportBlue',
                   'SkillPanelSocketSupportWhite', 'SkillPanelGemSupportCollapseRed', 'SkillPanelGemSupportCollapseGreen',
                   'SkillPanelGemSupportCollapseBlue', 'SkillPanelGemSupportCollapseWhite', 'SkillPanelAscendancyIcon',
-                  'SkillPanelItemIcon', 'SkillPanelAmountBg', 'SkillGemPanelBGTop', 'SkillGemPanelBGFill',
-                  'SkillGemPanelBGBottom', 'SkillPanelFrame', 'InfoArrow', 'InfoArrowHover']
+                  'SkillPanelItemIcon', 'SkillPanelAmountBg', 'SkillPanelBasicAttack', 'InfoArrow', 'InfoArrowHover']
     pa = [(k, B.sprite('Art/2DArt/UIImages/InGame/SkillPanel/' + k, k4=False)) for k in panel_keys]
     pa += [(k, B.sprite('Art/2DArt/UIImages/InGame/InventoryPanel/' + k, k4=False))
            for k in ('TabInventoryActive', 'TabInventoryInactive')]
     pa += [(f'hdr.Gem.{p}', B.sprite(f'Art/2DArt/UIImages/InGame/ItemsHeaderGem{p}', k4=False)) for p in ('Left', 'Middle', 'Right')]
     pa_rel, pa_frames = sh.sheet(pa, 'gems', 'panel', quality=90)
+    # the panel itself (GEM-10): frame (title plaque + border, open middle) over the parchment backdrop (top / fill /
+    # bottom pieces for any height); separate files, drawn as CSS backgrounds
+    pbg = {}
+    for k, name in (('SkillPanelFrame', 'frame'), ('SkillGemPanelBGTop', 'bg_top'), ('SkillGemPanelBGFill', 'bg_fill'),
+                    ('SkillGemPanelBGBottom', 'bg_bottom')):
+        dds, box = B.sprite('Art/2DArt/UIImages/InGame/SkillPanel/' + k)
+        pbg[name] = sh.ship(dds, 'gems', 'panel_' + name, quality=85, box=box)
+        pbg[name + '_wh'] = list(B.sprite('Art/2DArt/UIImages/InGame/SkillPanel/' + k, k4=False)[1])
 
     # granted skills on passive / ascendancy nodes (node 'gs' set in build_tree) must be shipped gems
     for nid, n in passive['nodes'].items():
@@ -293,7 +300,8 @@ def build(B, sh, passive):
     meta = {'gems': gems, 'refs': refs, 'txt': txt, 'perSupport': per_support, 'kal': kal, 'grantedSockets': sockets_by_level,
             'families': {i: f['Text'] for i, f in enumerate(FAM)}, 'attrOpt': attr_opt,
             'art': {'icons': {'src': sh.ver(ic_rel), 'f': ic_frames}, 'items': {'src': sh.ver(it_rel), 'f': it_frames},
-                    'panel': {'src': sh.ver(pa_rel), 'f': pa_frames}}}
+                    'panel': {'src': sh.ver(pa_rel), 'f': pa_frames}},
+            'pbg': {k: (sh.ver(v) if isinstance(v, str) else [v[2] - v[0], v[3] - v[1]]) for k, v in pbg.items()}}
     os.makedirs(os.path.join(B.APP, 'data', 'gem'), exist_ok=True)
     for row, t in tips.items():
         with open(os.path.join(B.APP, 'data', 'gem', f'{row}.json'), 'w', encoding='utf-8') as f:
@@ -302,4 +310,4 @@ def build(B, sh, passive):
         json.dump(meta, f, separators=(',', ':'), ensure_ascii=False)
     print(f'gems: {len(gems)} ({sum(g["k"] == "s" for g in gems.values())} supports), {len(refs)} link names, {len(icon_items)} icons, '
           f'{len(item_items)} item arts, {len(tips)} tooltips')
-    return [ic_rel, it_rel, pa_rel]
+    return [ic_rel, it_rel, pa_rel, *(v for v in pbg.values() if isinstance(v, str))]

@@ -70,13 +70,18 @@
       const gm = this.gm, lvl = this.level(), attrs = this.attrs();
       gm.sync(this.ctx.tree());
       const st = gm.status(lvl, attrs);
-      const W = Math.min(this.el.clientWidth - 16, 620), u = W / 839;
+      // the game's panel (GEM-10): SkillPanelFrame (969 wide, plaque 30-138, border 42 / 41, foot 19) over the
+      // SkillGemPanelBG parchment; cards (839 wide) centred in the frame's opening; --u = panel width / 969
+      const P = Math.min(this.el.clientWidth - 8, 700), u = P / 969;
       const tabs = this.txt.tabs.map((t, i) => `<button class="sk-tab${this.tab === i ? ' on' : ''}" data-tab="${i}"
         style="${this.spr('panel', this.tab === i ? 'TabInventoryActive' : 'TabInventoryInactive', 279, 54)}">${esc(t)}</button>`).join('');
       const capTxt = ['Str', 'Dex', 'Int'].map((a, j) => `<b class="${st.over[j] ? 'bad' : ''}">${a}</b> (${st.used[j]}/${st.cap[j]})`).join(', ');
       const kal = st.kal ? ` · <span class="${st.kal > st.kalMax ? 'bad' : ''}">Kalguuran (${st.kal}/${st.kalMax})</span>` : '';
       const un = this.ctx.tree().unpicked();
-      let h = `<div class="sk-col" style="--u:${u}px;width:${W}px">
+      const pb = this.gm.data.pbg;
+      let h = `<div class="sk-panel" style="--u:${u}px;width:${P}px;--frame:url(${pb.frame});--bgt:url(${pb.bg_top});--bgf:url(${pb.bg_fill});--bgb:url(${pb.bg_bottom})">
+        <div class="sk-title">${esc(this.txt.title)}</div>
+        <div class="sk-col">
         <div class="sk-tabs">${tabs}</div>
         <div class="sk-head"><div>${esc(this.txt.cap)}</div><div>${capTxt}${kal}</div>
           <div class="sk-attr">Level ${lvl} · Str ${attrs[0]} · Dex ${attrs[1]} · Int ${attrs[2]}${un ? ` · <span class="bad">${un} attribute node${un > 1 ? 's' : ''} unassigned</span>` : ''}</div></div>`;
@@ -86,7 +91,8 @@
         h += list.map(([s, i]) => this.card(s, i, lvl, attrs)).join('');
         h += `<button class="btn wide sk-add" data-add="1">${this.tab === 0 ? 'Add buff gem' : 'Add skill gem'}</button>`;
       }
-      this.el.innerHTML = h + '</div>';
+      h += `<button class="btn wide sk-add" data-browse="1">${['Browse buff gems', 'Browse skill gems', 'Browse support gems'][this.tab]}</button>`;
+      this.el.innerHTML = h + '</div></div>';
     }
     card(s, i, lvl, attrs) {
       const gm = this.gm, g = gm.gem(s.g), L = gm.level(s, lvl), n = gm.sockets(s, lvl);
@@ -129,14 +135,21 @@
       }
       return h + '</div>';
     }
+    // Support Gems tab: one strip per socketed support (SkillPanelBasicAttack art: icon square at 77-137, text in the
+    // middle, the right box 578-760 holds the count of skills using it)
     supportList() {
-      const gm = this.gm, used = new Map();
+      const gm = this.gm, used = new Map(), lvl = this.level(), attrs = this.attrs();
       for (const s of gm.skills) for (const r of s.sup) if (r != null) { if (!used.has(r)) used.set(r, []); used.get(r).push(gm.gem(s.g).n); }
       if (!used.size) return `<p class="sk-empty">No support gems socketed yet. Tap an empty support socket on a skill.</p>`;
-      return `<div class="sk-slist">${[...used].sort((a, b) => gm.gem(a[0]).n.localeCompare(gm.gem(b[0]).n)).map(([r, on]) => {
-        const p = gm.gem(r);
-        return `<button class="sk-srow" data-tip="${r}"><i style="--u:0.62px;${this.icon(p, 52)}"></i><span><b>${esc(p.n)}</b><em>${esc(on.join(', '))}</em></span></button>`;
-      }).join('')}</div>`;
+      return [...used].sort((a, b) => gm.gem(a[0]).n.localeCompare(gm.gem(b[0]).n)).map(([r, on]) => {
+        const p = gm.gem(r), bad = gm.unmet(r, 1, lvl, attrs).length > 0;
+        return `<button class="sk-srow" data-tip="${r}" aria-label="${esc(p.n)}" style="height:calc(var(--u)*79)">
+          <i style="${this.at(0, 0, this.spr('panel', 'SkillPanelBasicAttack', 839, 79))}"></i>
+          <i style="${this.mid(107, 40, 56, 56, this.spr('panel', 'SkillPanelSocketSupport' + (COLOUR[p.c] || 'White'), 56, 56))}"></i>
+          <i style="${this.mid(107, 40, 44, 44, this.icon(p, 44))}"></i>
+          <span class="sk-sname" style="${this.at(160, 0, 'width:calc(var(--u)*405);height:calc(var(--u)*79)')}"><b class="${bad ? 'bad' : ''}">${esc(p.n)}</b><em>${esc(on.join(', '))}</em></span>
+          <span class="sk-scount" style="${this.at(578, 0, 'width:calc(var(--u)*182);height:calc(var(--u)*79)')}">${on.length} skill${on.length > 1 ? 's' : ''}</span></button>`;
+      }).join('');
     }
 
     // ---- gem tooltip (GEM-6): the game's item tooltip layout at one gem level
@@ -193,6 +206,7 @@
         const d = b.dataset;
         if (d.tab) { this.tab = +d.tab; this.render(); }
         else if (d.add) this.pickSkill();
+        else if (d.browse) this.browse();
         else if (d.fold) { const s = this.gm.skills[+d.fold]; s.shut = !s.shut; this.changed(); }
         else if (d.gem) this.openSkill(+d.gem);
         else if (d.sup) { const [i, k] = d.sup.split(':').map(Number); this.openSocket(i, k); }
@@ -258,7 +272,9 @@
       const g = this.gm.gem(row);
       if (!g) return;
       const lvl = g.k === 's' ? 1 : this.gm.bestLevel(g, this.level(), this.attrs());
-      this.sheet(await this.tipHTML(row, lvl));
+      const X = await this.index(), w = [...this.gemWeapons(X, g)].map(c => (X.wpn.find(x => x[0] === c) || [c, c])[1]);
+      const src = this.gemSources(X, row).map(e => e[0] === 'wpn' || e[0] === 'base' ? `${e[1]} (base)` : e[1]);
+      this.sheet(await this.tipHTML(row, lvl) + `<div class="sk-src"><p><b>Source:</b> ${esc(src.join(' · '))}</p>${w.length ? `<p><b>Weapons:</b> ${esc(w.join(', '))}</p>` : ''}</div>`);
     },
     async openSocket(i, k) {
       const gm = this.gm, s = gm.skills[i], r = s.sup[k];
@@ -270,32 +286,102 @@
       });
     },
 
-    // ---- pickers (house style: overlay list, search + one drop-down filter)
-    // shared by the Skills and Equipment screens: rows {row, g | (n, c, ico html), sub, why, warn}; filters = [[value, label]]
-    // for the drop-down (default: gem colours)
+    // ---- pickers (house style: overlay list, search + drop-down filters)
+    // shared by the Skills and Equipment screens: rows {row, g | (n, c, ico html), sub, why, warn}. filters:
+    //   [[value, label]]   one drop-down on row.c (Equipment pickers)
+    //   [spec]             {opts: [[value, label]], test(row, value)} drop-downs or {ph, test(row, text)} text boxes
+    //   undefined          gem colours
     picker(title, rows, onPick, filters) {
       this.onPick = onPick;
-      const p = this.pickEl, sel = p.querySelector('select');
-      if (this.colourOpts == null) this.colourOpts = sel.innerHTML;
-      sel.innerHTML = filters ? filters.map(([v, t]) => `<option value="${esc(v)}">${esc(t)}</option>`).join('') : this.colourOpts;
-      sel.hidden = !!filters && filters.length < 3;
+      const p = this.pickEl;
+      if (!filters) filters = [['', 'All colours'], ['1', 'Red (Strength)'], ['2', 'Green (Dexterity)'], ['3', 'Blue (Intelligence)'], ['4', 'White']];
+      if (Array.isArray(filters[0])) filters = filters.length < 3 ? [] : [{ opts: filters, test: (r, v) => String(r.g ? r.g.c : r.c).toLowerCase() === v }];
+      this.pickRows = rows; this.pickSpecs = filters;
       p.querySelector('.ptitle').textContent = title;
-      p.querySelector('input').value = '';
-      sel.value = '';
-      p.querySelector('.plist').innerHTML = rows.map(r => {
-        const n = r.g ? r.g.n : r.n, c = r.g ? r.g.c : r.c;
+      const lab = f => f.opts ? f.opts[0][1] : f.ph;
+      p.querySelector('.pfilter').innerHTML = `<input type="search" placeholder="Find by name" aria-label="Find by name">` +
+        filters.map((f, j) => f.opts
+          ? `<select data-f="${j}" aria-label="${esc(lab(f))}">${f.opts.map(([v, t]) => `<option value="${esc(v)}">${esc(t)}</option>`).join('')}</select>`
+          : `<input type="search" data-f="${j}" placeholder="${esc(f.ph)}" aria-label="${esc(f.ph)}">`).join('');
+      p.querySelector('.plist').innerHTML = rows.map((r, i) => {
+        const n = r.g ? r.g.n : r.n;
         const ico = r.ico != null ? r.ico : `<i style="--u:0.6px;${this.icon(r.g, 52)}"></i>`;
-        return `<button class="prow${r.why ? ' off' : ''}" data-pick="${r.row}" data-n="${esc(n.toLowerCase())}" data-c="${esc(c)}"${r.why ? ' disabled' : ''}>
+        return `<button class="prow${r.why ? ' off' : ''}" data-pick="${r.row}" data-i="${i}"${r.why ? ' disabled' : ''}>
         ${ico}<span><b${r.cls ? ` class="${r.cls}"` : ''}>${esc(n)}</b><em>${esc(r.sub)}</em>${r.why ? `<em class="bad">${esc(r.why)}</em>` : r.warn ? `<em class="bad">${esc(r.warn)}</em>` : ''}</span></button>`;
       }).join('');
       p.hidden = false;
       document.body.classList.add('pick-open');
     },
     filterPicker() {
-      const p = this.pickEl, q = p.querySelector('input').value.trim().toLowerCase(), c = p.querySelector('select').value;
-      for (const b of p.querySelectorAll('.prow')) b.hidden = !!((q && !b.dataset.n.includes(q)) || (c && b.dataset.c !== c));
+      const p = this.pickEl, q = p.querySelector('.pfilter > input:not([data-f])').value.trim().toLowerCase();
+      const on = [...p.querySelectorAll('[data-f]')].map(el => [this.pickSpecs[+el.dataset.f], el.value.trim().toLowerCase()]).filter(([, v]) => v);
+      for (const b of p.querySelectorAll('.prow')) {
+        const r = this.pickRows[+b.dataset.i], n = (r.g ? r.g.n : r.n).toLowerCase();
+        b.hidden = !!(q && !n.includes(q)) || on.some(([f, v]) => !f.test(r, v));
+      }
     },
     closePicker() { this.pickEl.hidden = true; document.body.classList.remove('pick-open'); },
+
+    // ---- gem list filters (GEM-11): kind, colour, tag, source, weapon, stat text; data/gem_index.json on first use
+    index() {
+      const v = document.documentElement.dataset.v || '';
+      return this.idx || (this.idx = fetch(`data/gem_index.json${v}`).then(r => r.json()).then(x => {
+        x.low = x.st.map(t => t.toLowerCase());
+        return x;
+      }));
+    },
+    gemSources(X, row) {
+      const es = X.src[row] || [];
+      return es.length ? es : [['none', 'No source found']];
+    },
+    // weapon classes a gem goes with: it needs one (ActiveSkillWeaponRequirement), a support limited to them
+    // (SupportWeaponRestrictions), or a base of that class grants it
+    gemWeapons(X, g) {
+      const out = new Set();
+      for (const w of [...(g.wq || []), ...(g.wr || [])]) if (X.wield[w]) out.add(X.wield[w]);
+      for (const e of X.src[g.row] || []) if (e[0] === 'wpn') out.add(e[2]);
+      return out;
+    },
+    kindOf(g) { return g.k === 's' ? 'support' : g.b ? 'buff' : 'skill'; },
+    gemFilters(X, rows, kind) {
+      const SRC = [['cut', 'Uncut gem'], ['lin', 'Lineage support'], ['wpn', 'Weapon base'], ['base', 'Other item base'],
+        ['uniq', 'Unique item'], ['affix', 'Item affix'], ['asc', 'Ascendancy'], ['tree', 'Passive tree'], ['none', 'No source found']];
+      const has = new Set(), tags = new Set(), wpn = new Set(), kinds = new Set();
+      for (const r of rows) {
+        for (const e of this.gemSources(X, r.g.row)) has.add(e[0]);
+        (r.g.t || []).forEach(t => tags.add(t));
+        this.gemWeapons(X, r.g).forEach(w => wpn.add(w));
+        kinds.add(this.kindOf(r.g));
+      }
+      const specs = [];
+      const KINDS = [['skill', 'Skill gems'], ['buff', 'Buff gems'], ['support', 'Support gems']];
+      if (kinds.size > 1) specs.push({ opts: [['', 'All gems'], ...KINDS.filter(([k]) => kinds.has(k))], test: (r, v) => this.kindOf(r.g) === v, def: kind });
+      specs.push({ opts: [['', 'All colours'], ['1', 'Red (Strength)'], ['2', 'Green (Dexterity)'], ['3', 'Blue (Intelligence)'], ['4', 'White']], test: (r, v) => String(r.g.c) === v });
+      specs.push({ opts: [['', 'All tags'], ...[...tags].sort().map(t => [t, t])], test: (r, v) => (r.g.t || []).some(t => t.toLowerCase() === v) });
+      specs.push({ opts: [['', 'All sources'], ...SRC.filter(([k]) => has.has(k))], test: (r, v) => this.gemSources(X, r.g.row).some(e => e[0] === v) });
+      specs.push({ opts: [['', 'Any weapon or none'], ['*', 'Needs a weapon'], ...X.wpn.filter(([c]) => wpn.has(c))],
+        test: (r, v) => { const w = this.gemWeapons(X, r.g); return v === '*' ? w.size > 0 : [...w].some(c => c.toLowerCase() === v); } });
+      specs.push({ ph: 'Find by stat', test: (r, v) => (X.gs[r.g.row] || []).some(k => X.low[k].includes(v)) });
+      return specs;
+    },
+    srcText(X, row) {
+      return this.gemSources(X, row).filter(e => e[0] !== 'none' && e[0] !== 'cut').map(e => e[0] === 'wpn' || e[0] === 'base' ? `${e[1]} (base)` : e[1]).join(' · ');
+    },
+    // a gem picker with the gem filters; kind presets the kind drop-down
+    async gemPicker(title, rows, onPick, kind) {
+      const X = await this.index();
+      for (const r of rows) { const s = this.srcText(X, r.g.row); if (s) r.sub = r.sub ? `${r.sub} · ${s}` : s; }
+      const specs = this.gemFilters(X, rows, kind);
+      this.picker(title, rows, onPick, specs);
+      this.pickEl.querySelectorAll('select[data-f]').forEach(el => { const d = specs[+el.dataset.f].def; if (d) el.value = d; });
+      this.filterPicker();
+    },
+    // browse every live gem; a tap opens its tooltip over the list
+    browse() {
+      const rows = [...this.gm.gems.values()].filter(g => g.it || g.i).sort((a, b) => a.n.localeCompare(b.n))
+        .map(g => ({ row: g.row, g, sub: (g.t || []).filter(t => t !== 'Support').join(', ') }));
+      this.gemPicker('Browse gems', rows, row => this.openGem(row), ['buff', 'skill', 'support'][this.tab]);
+    },
     pickSkill() {
       const gm = this.gm, lvl = this.level(), attrs = this.attrs(), buff = this.tab === 0;
       const rows = [...gm.gems.values()].filter(g => g.k !== 's' && !!g.b === buff && (g.it || g.i))
@@ -304,7 +390,7 @@
           const L = gm.bestLevel(g, lvl, attrs), un = gm.unmet(g.row, L, lvl, attrs);
           return { row: g.row, g, sub: `${(g.t || []).join(', ')} · level ${L}`, warn: un.length ? 'Requires ' + un.join(', ') : '' };
         });
-      this.picker(buff ? 'Add buff gem' : 'Add skill gem', rows, row => {
+      this.gemPicker(buff ? 'Add buff gem' : 'Add skill gem', rows, row => {
         gm.add(row, this.level(), this.attrs()); this.closePicker(); this.changed();
       });
     },
@@ -317,7 +403,7 @@
           const un = gm.unmet(p.row, 1, lvl, attrs);
           return { row: p.row, g: p, sub: (p.t || []).filter(t => t !== 'Support').join(', '), why: gm.refuse(i, k, p.row), warn: un.length ? 'Requires ' + un.join(', ') : '' };
         });
-      this.picker(`Socket a support in ${gm.gem(s.g).n}`, rows, row => {
+      this.gemPicker(`Socket a support in ${gm.gem(s.g).n}`, rows, row => {
         const why = gm.socket(i, k, row);
         if (why) return this.ctx.toast(why);
         this.closePicker(); this.changed();

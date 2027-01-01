@@ -5,12 +5,9 @@
   'use strict';
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const RAR = { N: 'Normal', M: 'Magic', R: 'Rare', U: 'Unique' };
-  const SLOT_ART = { Weapon: 'Weapon', Offhand: 'Weapon', Helm: 'Helmet', BodyArmour: 'Body', Amulet: 'Amulet', Ring: 'Ring',
-    Gloves: 'Gloves', Boots: 'Boots', Belt: 'Belt', Flask: 'Flask', Charm: 'Flask' };
   const SLOT_NAME = { Weapon1: 'Weapon', Offhand1: 'Off-hand', Weapon2: 'Weapon', Offhand2: 'Off-hand', Helm1: 'Helmet',
     BodyArmour1: 'Body armour', Amulet1: 'Amulet', Ring1: 'Left ring', Ring2: 'Right ring', Gloves1: 'Gloves', Boots1: 'Boots',
     Belt1: 'Belt', Flask1: 'Life flask', Flask2: 'Mana flask', Charm1: 'Charm', Charm2: 'Charm', Charm3: 'Charm' };
-  const PAD = 16;
 
   class EquipUI {
     constructor(ctx) {
@@ -54,50 +51,59 @@
         `background-size:calc(var(--u)*${sh.W * sx}) calc(var(--u)*${sh.H * sy});background-position:calc(var(--u)*${-f[0] * sx}) calc(var(--u)*${-f[1] * sy})`;
     }
 
-    // ---- geometry: the game's paper doll in its own 78 px cells; flasks + charms in a row below
+    // ---- geometry: the game's inventory panel backdrop (InventoryPanelUpperBackground, 1x px), which carries the ten slot
+    // frames; slots from ItemBoxPaperDollInventoryLayout, whose origin sits 77 px above the backdrop (measured: helmet and
+    // weapon frame centres match the layout's to the pixel). Flasks + charms: the panel's own frames on the lower band,
+    // placed as in the game (user's inventory shot, 2027-01-01; provisional, no layout table found).
     layout() {
-      const cell = this.D.cell, L = {}, rs = Object.values(this.D.slots).map(s => s.r);
-      const x0 = Math.min(...rs.map(r => r[0])), y0 = Math.min(...rs.map(r => r[1]));
-      const x1 = Math.max(...rs.map(r => r[0] + r[2] * cell)), y1 = Math.max(...rs.map(r => r[1] + r[3] * cell));
+      const cell = this.D.cell, bg = this.D.art.bg, L = {}, Y0 = 77;
       for (const [k, s] of Object.entries(this.D.slots)) {
         const [x, y, w, h] = s.r;
-        L[k] = [x - x0 + PAD, y - y0 + PAD, w * cell, h * cell];
+        L[k] = [x, y - Y0, w * cell, h * cell];
       }
       L.Weapon2 = L.Weapon1; L.Offhand2 = L.Offhand1;
-      const W = x1 - x0 + 2 * PAD, fy = y1 - y0 + PAD * 2, fw = cell, fh = cell * 2, gap = 14;
-      const row = ['Flask1', 'Flask2', 'Charm1', 'Charm2', 'Charm3'];
-      const start = (W - (row.length * fw + (row.length - 1) * gap)) / 2;
-      row.forEach((k, i) => { L[k] = [start + i * (fw + gap), fy, fw, fh]; });
-      return { L, W, H: fy + fh + PAD };
+      const fy = bg.h - 165, fx = (bg.w - (119 + 245 + 119)) / 2, cx = fx + 119, cy = fy + (165 - 87) / 2;
+      const deco = [['InventoryPanelPotionLifeLeft', fx, fy, 119, 165], ['InventoryPanelCharmSlots3x1', cx, cy, 245, 87],
+        ['InventoryPanelPotionManaRight', cx + 245, fy, 119, 165]];
+      L.Flask1 = [fx + 20, fy + 6, 95, 153];
+      L.Flask2 = [cx + 245 + 4, fy + 6, 95, 153];
+      [0, 1, 2].forEach(i => { L['Charm' + (i + 1)] = [cx + 5 + i * 79, cy + 5, 77, 77]; });
+      // weapon set I / II tabs on the top edge above each weapon, as in the game
+      const tabs = ['Weapon1', 'Offhand1'].map(k => L[k][0] + L[k][2] / 2 - 46);
+      return { L, W: bg.w, H: bg.h, deco, tabs };
     }
 
     async show(el) { this.el = el; await this.load(); this.render(); }
     render() {
       if (!this.el) return;
       const im = this.im, lvl = this.ctx.level(), attrs = this.ctx.attrs();
-      const { L, W, H } = this.layout();
-      const w = Math.min(this.el.clientWidth - 16, 620), u = w / W;
+      const { L, W, H, deco, tabs } = this.layout();
+      const w = Math.min(this.el.clientWidth - 16, 760), u = w / W;
       const cs = im.charmSlots(), cu = im.charmsUsed();
       const lim = im.limits().map(([t, n, m]) => `<span class="${n > m ? 'bad' : ''}">${esc(t)} (${n}/${m})</span>`).join(' · ');
+      const at = (x, y) => `left:calc(var(--u)*${x});top:calc(var(--u)*${y})`;
       let h = `<div class="eq-col" style="--u:${u}px;width:${w}px">
-        <div class="eq-head"><div class="eq-sets">${[1, 2].map(n => `<button class="eq-set${im.ws === n ? ' on' : ''}" data-ws="${n}" aria-label="Weapon set ${n}"
-          style="--u:1px;${this.spr(`InventoryPanelWeaponSwap${n}${im.ws === n ? 'Active' : 'Inactive'}`, 46, 39)}"></button>`).join('')}</div>
-          <div class="eq-sum">Level ${lvl} · Str ${attrs[0]} · Dex ${attrs[1]} · Int ${attrs[2]}<br>
+        <div class="eq-head"><div class="eq-sum">Level ${lvl} · Str ${attrs[0]} · Dex ${attrs[1]} · Int ${attrs[2]}<br>
           <span class="${cu > cs ? 'bad' : ''}">${esc(this.T.charms)} ${cu}/${cs}</span>${lim ? ' · ' + lim : ''}</div></div>
-        <div class="eq-doll" style="height:calc(var(--u)*${H})">`;
+        <div class="eq-doll" style="height:calc(var(--u)*${H});background-image:url(${this.D.art.bg.src})">`;
+      for (const [k, x, y, fw, fh] of deco) h += `<i class="eq-deco" style="${at(x, y)};${this.spr(k, fw, fh)}"></i>`;
+      for (const x of tabs) {
+        h += [1, 2].map(n => `<button class="eq-set${im.ws === n ? ' on' : ''}" data-ws="${n}" aria-label="Weapon set ${n}"
+          style="${at(x + (n - 1) * 46, 0)};${this.spr(`InventoryPanelWeaponSwap${n}${im.ws === n ? 'Active' : 'Inactive'}`, 46, 39)}"></button>`).join('');
+      }
       for (const slot of im.activeSlots()) h += this.slotHTML(slot, L[slot], lvl, attrs, cs);
       this.el.innerHTML = h + `</div><p class="eq-hint">Tap a slot to add or edit an item</p></div>`;
     }
     slotHTML(slot, [x, y, w, hh], lvl, attrs, charmSlots) {
-      const it = this.im.items[slot], kind = slot.replace(/\d$/, '');
+      const it = this.im.items[slot];
       const pos = `left:calc(var(--u)*${x});top:calc(var(--u)*${y});width:calc(var(--u)*${w});height:calc(var(--u)*${hh})`;
-      const extra = /^Charm/.test(slot) && +slot.slice(-1) > charmSlots ? ' over' : '';
+      const locked = /^Charm/.test(slot) && +slot.slice(-1) > charmSlots;
       if (!it) {
-        return `<button class="eq-slot empty${extra}" data-slot="${slot}" aria-label="Add ${esc(SLOT_NAME[slot])}" style="${pos}">
-          <i style="${this.spr('slot.' + SLOT_ART[kind], w, hh)}"></i></button>`;
+        return `<button class="eq-slot empty" data-slot="${slot}" aria-label="Add ${esc(SLOT_NAME[slot])}" style="${pos}">${locked
+          ? `<i style="${this.spr('InventoryPanelCharmBlocker', w, hh)}"></i>` : ''}</button>`;
       }
       const b = this.im.base(it.b), pic = this.pic(it), bad = this.im.unmet(it, lvl, attrs).length > 0;
-      return `<button class="eq-slot r-${RAR[it.r]}${bad ? ' bad' : ''}${extra}" data-slot="${slot}" aria-label="${esc(this.name(it))}" style="${pos}">
+      return `<button class="eq-slot r-${RAR[it.r]}${bad ? ' bad' : ''}${locked ? ' over' : ''}" data-slot="${slot}" aria-label="${esc(this.name(it))}" style="${pos}">
         ${pic ? `<img src="${pic}" alt="" draggable="false">` : `<span>${esc(b.n)}</span>`}</button>`;
     }
     pic(it) { const u = it.u && this.D.uniques[it.u]; return (u && u.i) || this.im.base(it.b).i; }

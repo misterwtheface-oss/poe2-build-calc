@@ -516,6 +516,8 @@ def main():
     with open(os.path.join(APP, 'data', 'gems.json'), encoding='utf-8') as f:
         shipped = {int(k) for k in json.load(f)['gems']}
     item_rels = build_items.build(sys.modules[__name__], sh, shipped)
+    import build_gem_index
+    build_gem_index.build(sys.modules[__name__])
     sh.check([icon_rel, icon_lo_rel, frame_rel, abg_rel, *art.values(), *gem_rels, *[r for r in item_rels if r]])
     sh.write_provenance()
     if sh.errors:
@@ -523,7 +525,7 @@ def main():
         sys.exit(1)
     # data fetches carry one ?v= over the three data files (index.html data-v), scripts / styles via stamp_cache.py
     import hashlib
-    h = hashlib.md5(b''.join(open(os.path.join(APP, 'data', k + '.json'), 'rb').read() for k in ('passive', 'atlas', 'art', 'gems', 'items'))).hexdigest()[:8]
+    h = hashlib.md5(b''.join(open(os.path.join(APP, 'data', k + '.json'), 'rb').read() for k in ('passive', 'atlas', 'art', 'gems', 'items', 'gem_index'))).hexdigest()[:8]
     idx = os.path.join(APP, 'index.html')
     html = open(idx, encoding='utf-8', newline='').read()
     html = re.sub(r'data-v="[^"]*"', f'data-v="?v={h}"', html, count=1)
