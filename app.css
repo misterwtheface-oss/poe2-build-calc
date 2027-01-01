@@ -79,3 +79,65 @@ body.card-open .float { display: none; }
   #panel { left: auto; top: 48px; bottom: 0; width: 320px; max-height: none; border-top: 0; border-left: 1px solid var(--edge); }
   #card { left: auto; width: 360px; }
 }
+
+/* ---- Skills screen (GEM-1): the game's Skills panel art; card pieces positioned in art pixels x --u */
+#skills { position: fixed; inset: 48px 0 0 0; overflow-y: auto; overflow-x: hidden; background: #0d0b09; padding: 8px 0 calc(24px + env(safe-area-inset-bottom)); }
+.sk-col { margin: 0 auto; display: grid; gap: calc(var(--u) * 14); }
+.sk-tabs { display: flex; justify-content: space-between; }
+.sk-tab { border: 0; cursor: pointer; color: #b9a983; font-size: max(11px, calc(var(--u) * 24)); font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; padding: 0; }
+.sk-tab.on { color: #f0dcb0; }
+.sk-head { text-align: center; color: #c8b68e; background: #15120d; border: 1px solid #3d3425; border-radius: 3px; padding: 6px 8px; font-size: 13px; }
+.sk-head b { font-weight: 600; }
+.sk-attr { color: var(--dim); font-size: 12px; margin-top: 2px; }
+.bad, .sk-head b.bad { color: var(--bad) !important; }
+.sk-card { position: relative; width: 100%; }
+.sk-card > i { display: block; pointer-events: none; }
+.sk-card button { position: absolute; border: 0; padding: 0; background-color: transparent; cursor: pointer; }
+.sk-name { display: flex; align-items: center; color: #d9c8a0; font-size: max(12px, calc(var(--u) * 28)); font-variant: small-caps; font-weight: 600; text-align: left;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sk-lvl { position: absolute; display: flex; align-items: center; justify-content: flex-end; gap: 4px; color: #a99a7c; font-size: max(11px, calc(var(--u) * 24)); font-variant: small-caps; }
+.sk-lvl b { color: #e8e2d4; font-weight: 600; }
+.sk-sup, .sk-act { border-radius: 50%; }
+.sk-sup.bad { box-shadow: 0 0 0 2px var(--bad); }
+.sk-add { margin-top: 4px; color: var(--gold); }
+.sk-empty { color: var(--dim); text-align: center; padding: 20px 8px; }
+.sk-slist { display: grid; gap: 6px; }
+.sk-srow, .prow { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; background: #14110c; border: 1px solid #2a241a; border-radius: 4px; padding: 6px 8px; cursor: pointer; color: var(--text); }
+.sk-srow i, .prow i { position: relative; flex: none; display: block; border-radius: 50%; }
+.sk-srow span, .prow span { display: grid; min-width: 0; }
+.sk-srow em, .prow em { font-style: normal; color: var(--dim); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.prow.off { opacity: 0.5; cursor: default; }
+.sk-link { color: inherit; text-decoration: underline; cursor: pointer; }
+
+/* gem sheet (tooltip + actions) and picker overlay */
+#gemSheet { position: fixed; z-index: 7; left: 8px; right: 8px; bottom: calc(8px + env(safe-area-inset-bottom)); max-height: 78vh; overflow-y: auto;
+  display: grid; gap: 8px; background: var(--panel); border: 1px solid var(--edge); border-radius: 6px; padding: 8px; }
+#gemSheet .tipbox { max-width: none; }
+#gemSheet .x { justify-self: end; padding: 4px 10px; }
+.sk-ctl { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 8px 4px 0; }
+.sk-ctl label { display: grid; gap: 4px; color: var(--dim); font-size: 13px; }
+.sk-ctl select { background: #0f0d0a; border: 1px solid var(--edge); border-radius: 4px; padding: 8px; color: var(--text); }
+.sk-ctl p { grid-column: 1 / -1; margin: 0; }
+.sk-btns { display: flex; flex-wrap: wrap; gap: 8px; padding: 8px 4px 2px; }
+.sk-btns .btn { flex: 1; }
+.dim { color: var(--dim); }
+#picker { position: fixed; z-index: 8; inset: 0; background: rgba(8, 7, 5, 0.97); display: grid; grid-template-rows: auto auto 1fr; padding: calc(10px + env(safe-area-inset-top)) 10px 0; }
+#picker .phead, #picker .pfilter, #picker .plist { width: 100%; max-width: 620px; margin: 0 auto; }
+.pfilter { display: grid; grid-template-columns: 1fr auto; gap: 8px; margin-bottom: 8px; }
+.pfilter input, .pfilter select { background: #0f0d0a; border: 1px solid var(--edge); border-radius: 4px; padding: 9px; color: var(--text); min-width: 0; }
+.plist { overflow-y: auto; display: grid; align-content: start; gap: 6px; padding-bottom: calc(16px + env(safe-area-inset-bottom)); }
+
+/* gem tooltip text (the game's item tooltip: tags, level, costs, requirements, description, stats) */
+.tb.gem p { margin: 3px 0; }
+.tb.gem b { color: #e8e2d4; font-weight: 600; }
+.tags { color: var(--dim); font-size: 13px; }
+.req { color: var(--dim); }
+.desc { color: #bdb3a2; margin-top: 8px !important; }
+.blk { color: var(--gold); font-size: 13px; margin-top: 8px !important; }
+#tip .sub { border-top: 1px solid #2a241a; }
+.seg.attr { display: flex; margin: 0 8px 4px; }
+.seg.attr button { flex: 1; }
+#panelBody .ro { color: var(--text); font-weight: 400; }
+@media (min-width: 900px) {
+  #gemSheet { left: auto; width: 380px; top: 56px; bottom: auto; max-height: calc(100vh - 64px); align-content: start; }
+}

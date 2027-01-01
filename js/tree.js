@@ -17,7 +17,8 @@
       }
       this.alloc = new Map(); // id -> weapon set (0 main, 1, 2); ascendancy / atlas nodes always 0
       this.cls = null; this.asc = null;
-      this.level = 100; this.quests = true;
+      this.quests = true;
+      this.attrPick = {}; // attribute node id -> 's' | 'd' | 'i' (TRE-11)
       this.caps = {}; // atlas pool caps, null = no cap
       if (kind === 'passive') {
         this.ascStart = new Map();
@@ -74,7 +75,8 @@
       if (this.kind === 'atlas') { const c = this.caps[pool]; return c == null ? Infinity : c; }
       let sp = 0, wp = 0;
       for (const id of this.alloc.keys()) { const n = this.nodes.get(id); sp += n.sp || 0; wp += n.wp || 0; }
-      if (pool === 'main') return Math.max(0, this.level - 1) + (this.quests ? this.data.questPassive : 0) + sp;
+      // D-020: the level follows the points, so the pool is the level-100 pool (99) + quest + node-granted points
+      if (pool === 'main') return 99 + (this.quests ? this.data.questPassive : 0) + sp;
       if (pool === 'w1' || pool === 'w2') return (this.quests ? this.data.questWeapon : 0) + wp;
       if (pool === 'asc') return this.asc ? this.data.ascPoints : 0;
       return 0;
@@ -91,6 +93,27 @@
       if (this.kind === 'atlas') return ['atlas', ...this.data.subtrees.map(s => 'st' + s.idx)];
       return ['main', 'w1', 'w2', 'asc'];
     }
+
+    // character level (D-020, TRE-17): 1 + main-tree points spent, capped at 100; quest points are not subtracted
+    get level() { return this.kind === 'passive' ? Math.min(100, 1 + this.spent('main')) : 0; }
+
+    // attribute totals (TRE-11, D-027): client Stat_Strength / Dexterity / Intelligence (extract 17) with the sources the
+    // planner has: class base (starting_attribute_*), flat stats of allocated nodes, the pick on each attribute node
+    // (PassiveSkills generic_attribute_*, opt = {s, d, i} values); total = max(0, round half away((100 + %) x flat / 100))
+    attributes(opt) {
+      const flat = this.cls ? [this.cls.str, this.cls.dex, this.cls.int] : [0, 0, 0], pct = [0, 0, 0];
+      const idx = { s: 0, d: 1, i: 2 };
+      for (const id of this.alloc.keys()) {
+        const n = this.nodes.get(id);
+        if (n.at) for (let j = 0; j < 3; j++) flat[j] += n.at[j];
+        if (n.ap) for (let j = 0; j < 3; j++) pct[j] += n.ap[j];
+        const pk = n.attr && this.attrPick[id];
+        if (pk && opt) flat[idx[pk]] += opt[pk];
+      }
+      const round = f => (f >= 0 ? Math.trunc(f + 0.5) : Math.trunc(f - 0.5));
+      return flat.map((f, j) => Math.max(0, round(Math.fround(Math.fround((100 + pct[j]) * f) / 100))));
+    }
+    unpicked() { let c = 0; for (const id of this.alloc.keys()) if (this.nodes.get(id).attr && !this.attrPick[id]) c++; return c; }
 
     // ---- class / ascendancy
     setClass(name) {
@@ -264,14 +287,15 @@
 
     // ---- save / load
     toJSON() {
-      return { cls: this.cls && this.cls.name, asc: this.asc, level: this.level, quests: this.quests, caps: this.caps,
-        alloc: [...this.alloc].filter(([id]) => !this.isFixed(this.nodes.get(id))) };
+      return { cls: this.cls && this.cls.name, asc: this.asc, quests: this.quests, caps: this.caps,
+        alloc: [...this.alloc].filter(([id]) => !this.isFixed(this.nodes.get(id))),
+        attrPick: Object.fromEntries(Object.entries(this.attrPick).filter(([id]) => this.alloc.has(+id))) };
     }
     load(s) {
       if (!s) return;
       if (this.kind === 'passive') {
-        this.level = Math.min(100, Math.max(1, s.level | 0 || 100));
         this.quests = s.quests !== false;
+        this.attrPick = Object.assign({}, s.attrPick);
         this.setClass(s.cls); if (s.asc) this.setAsc(s.asc);
       }
       this.caps = s.caps || {};

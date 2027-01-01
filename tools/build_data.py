@@ -136,6 +136,19 @@ def circle_mask(im):
     return im
 
 
+# attribute stats -> [str, dex, int] positions (the inputs of Stat_Strength / Dexterity / Intelligence, extract 17)
+_S, _D, _I = [0], [1], [2]
+ATTR_FLAT = {'base_strength': _S, 'base_dexterity': _D, 'base_intelligence': _I, 'base_all_attributes': [0, 1, 2],
+             'base_strength_and_dexterity': [0, 1], 'base_strength_and_intelligence': [0, 2],
+             'base_dexterity_and_intelligence': [1, 2], 'additional_strength': _S, 'additional_dexterity': _D,
+             'additional_intelligence': _I, 'additional_all_attributes': [0, 1, 2],
+             'additional_strength_and_dexterity': [0, 1], 'additional_strength_and_intelligence': [0, 2],
+             'additional_dexterity_and_intelligence': [1, 2]}
+ATTR_PCT = {'strength_+%': _S, 'dexterity_+%': _D, 'intelligence_+%': _I, 'all_attributes_+%': [0, 1, 2],
+            'strength_and_dexterity_+%': [0, 1], 'strength_and_intelligence_+%': [0, 2],
+            'dexterity_and_intelligence_+%': [1, 2]}
+
+
 # ---------------------------------------------------------------- tree build
 def node_positions(psg):
     spo = psg['skillsPerOrbit']
@@ -253,6 +266,17 @@ def build_tree(kind, psg, P, stat_text, sh, icons, frames_needed):
         lines = stat_text.lines(stats)
         if r['GrantedSkill'] is not None:
             lines.insert(0, grant_fmt.replace('{0}', BI[SG[r['GrantedSkill']]['BaseItemType']]['Name']))
+        # attribute totals (TRE-11, D-027): flat / % attribute stats as numbers [str, dex, int] (extract 17, Stat_Strength)
+        at, ap = [0, 0, 0], [0, 0, 0]
+        for sid, v in stats:
+            for key, idx in ATTR_FLAT.items():
+                if sid == key:
+                    for j in idx:
+                        at[j] += v
+            for key, idx in ATTR_PCT.items():
+                if sid == key:
+                    for j in idx:
+                        ap[j] += v
         icon = r['Icon_DDSFile']
         ik = None
         qs = quest.get(r['_index'])
@@ -287,6 +311,12 @@ def build_tree(kind, psg, P, stat_text, sh, icons, frames_needed):
             e['a'] = A[asc]['Id']
         if r['IsAttribute']:
             e['attr'] = 1
+        if any(at):
+            e['at'] = at
+        if any(ap):
+            e['ap'] = ap
+        if r['GrantedSkill'] is not None and kind == 'passive':
+            e['gs'] = r['GrantedSkill']
         if r['IsMultipleChoiceOption']:
             e['mco'] = 1
         if r['IsMultipleChoice']:
@@ -480,14 +510,16 @@ def main():
             json.dump(out[kind], f, separators=(',', ':'), ensure_ascii=False)
     with open(os.path.join(APP, 'data', 'art.json'), 'w', encoding='utf-8') as f:
         json.dump(meta, f, separators=(',', ':'), ensure_ascii=False)
-    sh.check([icon_rel, icon_lo_rel, frame_rel, abg_rel, *art.values()])
+    import build_gems
+    gem_rels = build_gems.build(sys.modules[__name__], sh, out['passive'])
+    sh.check([icon_rel, icon_lo_rel, frame_rel, abg_rel, *art.values(), *gem_rels])
     sh.write_provenance()
     if sh.errors:
         print('\n'.join(sh.errors))
         sys.exit(1)
     # data fetches carry one ?v= over the three data files (index.html data-v), scripts / styles via stamp_cache.py
     import hashlib
-    h = hashlib.md5(b''.join(open(os.path.join(APP, 'data', k + '.json'), 'rb').read() for k in ('passive', 'atlas', 'art'))).hexdigest()[:8]
+    h = hashlib.md5(b''.join(open(os.path.join(APP, 'data', k + '.json'), 'rb').read() for k in ('passive', 'atlas', 'art', 'gems'))).hexdigest()[:8]
     idx = os.path.join(APP, 'index.html')
     html = open(idx, encoding='utf-8', newline='').read()
     html = re.sub(r'data-v="[^"]*"', f'data-v="?v={h}"', html, count=1)

@@ -1,16 +1,16 @@
 <!doctype html>
-<html lang="en" data-v="?v=89512b39">
+<html lang="en" data-v="?v=dc6fae33">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0b0907">
 <title>PoE2 Build Calc</title>
-<link rel="stylesheet" href="app.css?v=988e76fc">
+<link rel="stylesheet" href="app.css?v=aabba124">
 </head>
 <body data-tree="passive">
 <header class="bar">
   <div class="seg" role="tablist" aria-label="Tree">
-    <button data-tree="passive" class="on">Passives</button><button data-tree="atlas">Atlas</button>
+    <button data-tree="passive" class="on">Passives</button><button data-tree="atlas">Atlas</button><button data-tree="skills">Skills</button>
   </div>
   <div id="pts" class="pts" aria-live="polite"></div>
   <button id="buildBtn" class="btn">Build</button>
@@ -22,6 +22,16 @@
     <button id="fitBtn" class="btn" aria-label="Show whole tree">Show all</button>
   </div>
 </main>
+<main id="skills" hidden></main>
+<section id="gemSheet" hidden>
+  <button class="x btn" data-x="1" aria-label="Close">Close</button>
+  <div class="body tipbox"></div>
+</section>
+<div id="picker" hidden>
+  <div class="phead"><b class="ptitle"></b><button class="btn" data-x="1">Close</button></div>
+  <div class="pfilter"><input type="search" placeholder="Find by name" aria-label="Find by name"><select aria-label="Colour"><option value="">All colours</option><option value="1">Red (Strength)</option><option value="2">Green (Dexterity)</option><option value="3">Blue (Intelligence)</option><option value="4">White</option></select></div>
+  <div class="plist"></div>
+</div>
 <aside id="panel" hidden>
   <div class="phead"><b>Build</b><button id="panelClose" class="btn" aria-label="Close">Close</button></div>
   <div id="panelBody"></div>
@@ -33,9 +43,11 @@
 </section>
 <div id="tip" class="tipbox" hidden></div>
 <div id="toast" hidden></div>
-<script src="js/tree.js?v=0fea0672"></script>
+<script src="js/tree.js?v=d9e2f73c"></script>
+<script src="js/gems.js?v=37c4cbf8"></script>
+<script src="js/skills.js?v=1cc62b11"></script>
 <script src="js/view.js?v=cb49ee48"></script>
-<script src="js/app.js?v=c3d1758b"></script>
+<script src="js/app.js?v=12975b92"></script>
 <script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "b5abb0125b524ee8a96efbe9899114a4"}'></script>
 </body>
 </html>

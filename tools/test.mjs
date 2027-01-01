@@ -42,10 +42,39 @@ const ascNode = [...m.nodes.values()].find(n => n.a && n.k === 'small');
 ok(!m.pathTo(ascNode.id), 'ascendancy node blocked without that ascendancy');
 
 // point limit
-m.level = 1; m.quests = false;
-ok(m.available('main') === 0, 'level 1, no quests = 0 points');
-ok(!m.planAllocate(nb).ok && m.planAllocate(nb).reason === 'points', 'allocation refused when out of points');
-m.level = 100; m.quests = true;
+m.quests = false;
+ok(m.available('main') === 99, 'no quests = 99 points (level follows points, D-020)');
+{ // fill the 99-point pool (no quests), then the next node is refused; level follows the points (D-020)
+  const f = new TreeModel(P, 'passive'); f.setClass(P.classes[0].name); f.quests = false;
+  ok(f.level === 1, 'fresh build = level 1');
+  let guard = 0;
+  while (f.spent('main') < f.available('main') && guard++ < 400) {
+    const nx = [...f.frontier()].find(id => { const n = f.nodes.get(id); return !n.a && !f.isFree(n) && !f.isBonus(n); });
+    if (!nx) break;
+    f.allocate(nx);
+  }
+  ok(f.spent('main') === f.available('main') && f.level === 100, `pool full at ${f.spent('main')} points, level ${f.level} (cap 100)`);
+  const nx = [...f.frontier()].find(id => { const n = f.nodes.get(id); return !n.a && !f.isFree(n) && !f.isBonus(n); });
+  ok(nx && !f.planAllocate(nx).ok && f.planAllocate(nx).reason === 'points', 'allocation refused when out of points');
+  f.reset(); f.allocate(f.nodes.get(f.cls.root).adj.find(id => f.pathTo(id)));
+  ok(f.level === 1 + f.spent('main'), 'level = 1 + points spent');
+}
+{ // attribute totals (TRE-11, D-027): class base + flat node stats + attribute picks, (100 + %) x flat / 100
+  const G = load('gems');
+  const t = new TreeModel(P, 'passive'); t.setClass(P.classes[0].name);
+  const c = t.cls;
+  ok(JSON.stringify(t.attributes(G.attrOpt)) === JSON.stringify([c.str, c.dex, c.int]), `class base ${c.name} = ${t.attributes(G.attrOpt)}`);
+  const an = [...t.nodes.values()].find(n => n.attr && t.pathTo(n.id) && t.pathTo(n.id).length < 6);
+  t.allocate(an.id);
+  const before = t.attributes(G.attrOpt), un = t.unpicked(); t.attrPick[an.id] = 'i';
+  const after = t.attributes(G.attrOpt);
+  ok(after[2] === before[2] + G.attrOpt.i && t.unpicked() === un - 1, `attribute pick Int adds ${G.attrOpt.i}`);
+  const saved2 = new TreeModel(P, 'passive'); saved2.load(JSON.parse(JSON.stringify(t.toJSON())));
+  ok(saved2.attrPick[an.id] === 'i', 'attribute pick survives save / load');
+  const pc = [...t.nodes.values()].find(n => n.ap && n.ap[0] && !n.at);
+  ok(pc, `a % attribute node exists (${pc && pc.n}: ${pc && pc.ap})`);
+}
+m.quests = true;
 
 // ascendancy
 const asc = m.cls.asc[0];
@@ -115,6 +144,72 @@ ok(/^Anoint with .+ and .+/.test(byName('Paragon').ah), 'anointment-only notable
 const arcs = P.edges.filter(e => e.length === 5).length;
 ok(arcs > 1142, `same-orbit links drawn as arcs (${arcs} curved)`);
 ok(o.planAllocate(byName('Path of the Renegade').id).reason === 'locked', 'Path of the Renegade needs its three unlocks');
+
+// ---- skill gems (GEM-2..5, GEM-8; js/gems.js)
+{
+  const { GemModel, evalExpr } = require('../js/gems.js');
+  const G = load('gems');
+  const gm = new GemModel(G);
+  const row = nm => [...gm.gems.values()].find(g => g.n === nm).row;
+  ok(evalExpr([1, 2, 70], t => t === 1) === false && evalExpr([1, 2, 69], t => t === 1) === true &&
+     evalExpr([1, 71], t => t === 1) === false && evalExpr([1, 2], t => t === 2) === true, 'type expressions: AND / OR / NOT / plain list');
+  // the app's fit equals the extract's table (same client rule, tools/py/support_fit.py) for every shipped pair
+  const fitPath = new URL('../../_poe2_extract/data/support_fit.json', import.meta.url);
+  let same = true, pairs = 0;
+  try {
+    const F = JSON.parse(readFileSync(fitPath));
+    const sups = [...gm.gems.values()].filter(g => g.k === 's');
+    for (const [k, list] of Object.entries(F)) {
+      if (!gm.gems.has(+k)) continue;
+      const want = new Set(list);
+      for (const p of sups) { pairs++; if (gm.fits(+k, p.row) !== want.has(p.row)) { same = false; break; } }
+      if (!same) break;
+    }
+    ok(same, `support fit matches the extract table (${pairs} pairs)`);
+  } catch (e) { console.log('skip support fit cross-check (no extract):', e.message); }
+  const spark = row('Spark'), chain = row('Chain I'), contagion = row('Contagion'), cd = row('Controlled Destruction');
+  ok(gm.fits(spark, chain) && !gm.fits(contagion, cd), 'Spark takes Chain I, Contagion does not take Controlled Destruction');
+  const attrs = [20, 20, 200];
+  const s0 = gm.add(spark, 90, attrs);
+  ok(s0.lvl === 20 && s0.so === 5, `new Spark at level 90 with 200 Int: gem level ${s0.lvl}, 5 sockets`);
+  ok(gm.add(spark, 30, [0, 0, 60]).lvl === 8, 'default level limited by character level and Int (level 30, 60 Int -> 8)');
+  gm.removeSkill(1);
+  ok(gm.socket(0, 0, chain) === null, 'Chain I socketed');
+  ok(gm.socket(0, 1, chain) === 'Already socketed in this skill', 'same support twice on one skill refused');
+  const chain2 = row('Chain II');
+  ok(/Same category/.test(gm.socket(0, 1, chain2) || ''), 'second support of the same family refused');
+  const ma = row('Magnified Area I');
+  ok(gm.socket(0, 1, ma) === 'Cannot support this skill', 'non-fitting support refused');
+  const lin = [...gm.gems.values()].find(g => g.lin && gm.fits(spark, g.row));
+  gm.add(spark, 90, attrs);
+  ok(gm.socket(0, 2, lin.row) === null && /Lineage/.test(gm.socket(1, 0, lin.row) || ''), `lineage support once across skills (${lin.n})`);
+  ok(gm.socket(1, 0, chain) === null, 'same non-lineage support on another skill allowed (DQ-10)');
+  const st1 = gm.status(90, [20, 20, 4]);
+  const want = [0, 0, 0];
+  for (const sk of gm.skills) for (const r of sk.sup) if (r != null && !gm.gem(r).kal) want[gm.colourIdx(gm.gem(r))]++;
+  ok(st1.used.join() === want.join() && st1.cap.join() === '4,4,0' && st1.over.every((o, j) => o === (want[j] > st1.cap[j])),
+    `capacity used ${st1.used} / cap ${st1.cap}, over ${st1.over}`);
+  ok(gm.unmet(spark, 20, 50, [0, 0, 100]).join() === 'Level 90,157 Int', 'unmet requirements listed: Level 90, 157 Int');
+  const kals = [...gm.gems.values()].filter(g => g.kal).map(g => g.n).sort();
+  ok(kals.length === 8 && gm.kalLimit(1) === 1 && gm.kalLimit(80) === 6 && gm.kalLimit(44) === 3, `Kalguuran supports ${kals.length}, limits 1..6 by level`);
+  gm.setSockets(0, 2);
+  ok(gm.skills[0].sup[2] === null && gm.skills[0].so === 2, 'fewer sockets empties the dropped slots');
+  // granted skills follow the tree
+  const t = new TreeModel(P, 'passive');
+  const gasc = [...t.nodes.values()].find(n => n.gs != null).a;
+  const gcls = P.classes.find(c => c.asc.some(a => a.id === gasc));
+  t.setClass(gcls.name); t.setAsc(gasc);
+  const gnode = [...t.nodes.values()].find(n => n.gs != null && n.a === gasc && t.planAllocate(n.id).ok);
+  t.allocate(gnode.id); gm.sync(t);
+  const gs = gm.skills.find(s => s.src === gnode.id);
+  ok(gs && gs.g === gnode.gs, `allocating ${gnode.n} adds ${gm.gem(gnode.gs).n}`);
+  const lvl = t.level, glv = gm.level(gs, lvl);
+  ok(gm.sockets(gs, lvl) === gm.grantedSockets(glv), `granted skill level ${glv} at character level ${lvl}, ${gm.sockets(gs, lvl)} sockets`);
+  const gm2 = new GemModel(G); gm2.load(JSON.parse(JSON.stringify(gm.toJSON())), t);
+  ok(gm2.skills.length === gm.skills.length && gm2.skills[0].sup.join() === gm.skills[0].sup.join(), 'skills survive save / load');
+  t.remove(gnode.id); gm.sync(t);
+  ok(!gm.skills.some(s => s.src === gnode.id), 'removing the node removes its granted skill');
+}
 
 console.log(fails ? `${fails} failed` : 'all passed');
 process.exit(fails ? 1 : 0);
