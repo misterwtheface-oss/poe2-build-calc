@@ -13,6 +13,8 @@
   const GLOW_MIN_Z = 0.04;       // glows load and draw from this zoom in (whole-tree view would fetch all 72 images)
   const RIM = 600;               // world units of backdrop kept around the tree's outermost nodes
   const SLACK = 0.3;             // share of the screen that may pan past the rim (room for the phone card)
+  const LINE_BANDS = 4;          // stripes kept per link (TRE-18: 9-19 texture rows cost half the frame; 4 look the same)
+  const SETTLE_MS = 140;         // after the last camera move, redraw at full pixel density (TRE-18)
 
   function img(src) { const i = new Image(); i.decoding = 'async'; i.src = src; return i; }
   const ready = i => i && i.complete && i.naturalWidth > 0;
@@ -52,7 +54,10 @@
           if (a < 6) continue;
           bands.push({ w: (2 * (mid - i) + 1) * U, color: `rgba(${r},${g},${b},${(a / 255).toFixed(3)})` });
         }
-        out[st] = { bands, w: bands.length ? bands[0].w : 8 };
+        // keep LINE_BANDS stripes spread from the outermost to the centre line (each drawn over the wider ones)
+        const keep = bands.length <= LINE_BANDS ? bands
+          : [...new Set(Array.from({ length: LINE_BANDS }, (_, k) => Math.round(k * (bands.length - 1) / (LINE_BANDS - 1))))].map(i => bands[i]);
+        out[st] = { bands: keep, w: bands.length ? bands[0].w : 8 };
       }
       return out;
     }
@@ -113,7 +118,7 @@
     resize() {
       const p = this.cv.parentElement, dpr = Math.min(window.devicePixelRatio || 1, 3);
       this.W = p.clientWidth; this.H = p.clientHeight; this.dpr = dpr;
-      this.cv.width = Math.round(this.W * dpr); this.cv.height = Math.round(this.H * dpr);
+      this.pd = 0; // pixel density the canvas holds now (paint sets it: full at rest, half while moving)
       this.cv.style.width = this.W + 'px'; this.cv.style.height = this.H + 'px';
       if (this.ascPending) this.focusAsc();
       else if (!this.fitted && this.m) this.fit();
@@ -243,10 +248,16 @@
       const c = this.cx, m = this.m;
       if (!m) return;
       this.clamp();
-      c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+      // while the camera moves (pan / pinch / wheel), draw at half density; SETTLE_MS after the last move, full again
+      const cam = `${this.wx},${this.wy},${this.z}`, moved = this.cam != null && cam !== this.cam;
+      this.cam = cam;
+      if (moved) { clearTimeout(this.settle); this.settle = setTimeout(() => { this.settle = 0; this.draw(); }, SETTLE_MS); }
+      const pd = this.settle ? Math.max(1, this.dpr / 2) : this.dpr;
+      if (pd !== this.pd) { this.pd = pd; this.cv.width = Math.round(this.W * pd); this.cv.height = Math.round(this.H * pd); }
+      c.setTransform(pd, 0, 0, pd, 0, 0);
       c.fillStyle = m.kind === 'atlas' ? '#05050c' : '#070605';
       c.fillRect(0, 0, this.W, this.H);
-      c.setTransform(this.dpr * this.z, 0, 0, this.dpr * this.z, this.dpr * (this.W / 2 - this.wx * this.z), this.dpr * (this.H / 2 - this.wy * this.z));
+      c.setTransform(pd * this.z, 0, 0, pd * this.z, pd * (this.W / 2 - this.wx * this.z), pd * (this.H / 2 - this.wy * this.z));
       const view = { x0: this.wx - this.W / 2 / this.z, y0: this.wy - this.H / 2 / this.z, x1: this.wx + this.W / 2 / this.z, y1: this.wy + this.H / 2 / this.z };
       const hiNeeded = this.z * S * this.dpr > 0.55;
       if (hiNeeded && !this.sheet.iconsHi) { this.sheet.iconsHi = img(this.art.icons.src); this.sheet.iconsHi.onload = () => this.draw(); }
