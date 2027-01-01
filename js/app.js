@@ -27,10 +27,10 @@
     st.savedEquip = saved.equip || null;
     if (st.savedEquip && Object.keys(st.savedEquip.items || {}).length) await ensureItems(); // totals + item skills need them
     st.gems.load(saved.skills, st.models.passive, st.items ? st.items.granted() : []);
-    st.skills = new SkillsUI({ gems: st.gems, tree: () => st.models.passive, save, toast, itemAttrs, itemSpirit: () => (st.items ? st.items.spiritStats() : null), itemName: src => st.equip ? st.equip.itemName(src) : 'an item' });
+    st.skills = new SkillsUI({ gems: st.gems, tree: () => st.models.passive, save, toast, itemAttrs, itemSpirit: () => (st.items ? st.items.statSums() : null), itemName: src => st.equip ? st.equip.itemName(src) : 'an item' });
     st.skills.bind($('#skills'), $('#gemSheet'), $('#picker'));
     st.equip = new EquipUI({ items: () => st.items, gems: st.gems, skills: st.skills, level: () => st.models.passive.level,
-      attrs: () => st.models.passive.attributes(st.gems.data.attrOpt, itemAttrs()), toast,
+      attrs: () => st.models.passive.attributes(st.gems.data.attrOpt, itemAttrs()), toast, sheet,
       changed: () => { st.gems.sync(st.models.passive, st.items.granted()); save(); } });
     st.equip.bind($('#equip'));
     st.tree = saved.tree === 'atlas' ? 'atlas' : 'passive';
@@ -39,7 +39,6 @@
     const hp = new URLSearchParams(location.hash.slice(1));
     if (hp.get('t')) { st.screen = SCREENS.includes(hp.get('t')) ? hp.get('t') : hp.get('t') === 'atlas' ? 'atlas' : 'passive'; if (!SCREENS.includes(st.screen)) st.tree = st.screen; }
     st.cam = hp.get('v') && hp.get('v').split(',').map(Number);
-    st.openAsc = hp.has('asc');
     st.focus = +hp.get('n') || null;
     st.set = saved.set | 0;
     st.view = new TreeView($('#tree'), art, { tap, hover });
@@ -66,6 +65,12 @@
     return st.itemsP;
   }
   function itemAttrs() { return st.items ? st.items.attrStats() : null; }
+  // character sheet (STA-1): passives + items of the active weapon set, Spirit as the Skills screen counts it
+  function sheet() {
+    if (!st.items) return null;
+    const m = st.models.passive, S = m.statSums(st.items.statSums()), attrs = m.attributes(st.gems.data.attrOpt, itemAttrs());
+    return Object.assign(Sheet.compute(m.level, attrs, S, st.items.sheetProps()), { attrs, spirit: st.gems.spiritTotal(S), inc: Sheet.increases(S) });
+  }
 
   // ---- tooltip header: the game's 3-slice passive headers, cut from the frames sheet once
   function headerArt() {
@@ -150,6 +155,7 @@
 
   function hover(n, sx, sy) {
     const tip = $('#tip');
+    document.body.classList.toggle('tip-open', !!n);
     if (!n) { tip.hidden = true; setPreview(null); return; }
     const it = intent(n);
     tip.innerHTML = nodeHTML(n, it && it.text);
@@ -170,7 +176,7 @@
     setPreview(it);
   }
 
-  function act(n) {
+  function act(n, how) {
     const m = model();
     const it = intent(n);
     if (!it || it.none) return it;
@@ -178,11 +184,40 @@
     else if (it.plan) {
       m.allocate(n.id, st.set);
       // new attribute nodes take the last pick made (or the class's highest base attribute) until changed on the card
-      if (m.kind === 'passive') for (const id of it.plan.path) if (m.nodes.get(id).attr && !m.attrPick[id]) m.attrPick[id] = lastPick();
+      if (m.kind === 'passive') {
+        const fresh = it.plan.path.filter(id => m.nodes.get(id).attr && !m.attrPick[id]);
+        if (fresh.length > 1 || (fresh.length && how === 'mouse')) askAttrs(fresh);
+        else for (const id of fresh) m.attrPick[id] = lastPick();
+      }
     } else { toast(it.text); return it; }
     if (m.kind === 'passive') st.gems.sync(m);
     save(); points(); return it;
   }
+
+  // several attribute nodes allocated at once (or one by mouse, no card): the game's Strength / Dexterity /
+  // Intelligence choice asked for each, none chosen in advance; a node left unchosen counts as unassigned (D-046)
+  const ATTR = [['s', 'Strength'], ['d', 'Dexterity'], ['i', 'Intelligence']];
+  function askAttrs(ids) { st.ask = ids; st.sel = null; st.view.selected = null; card(); renderAsk(); }
+  function renderAsk() {
+    const el = $('#attrSheet'), m = st.models.passive;
+    st.ask = (st.ask || []).filter(id => m.alloc.has(id));
+    if (!st.ask.length) { closeAsk(); return; }
+    const seg = (id, on) => `<div class="seg attr">${ATTR.map(([k, t]) => `<button data-pick="${k}"${id ? ` data-id="${id}"` : ''}${on === k ? ' class="on"' : ''}>${t}</button>`).join('')}</div>`;
+    const first = m.attrPick[st.ask[0]], all = st.ask.every(id => m.attrPick[id] === first) ? first : null;
+    el.querySelector('.body').innerHTML = (st.ask.length > 1 ? `<div class="row"><span>All ${st.ask.length}</span>${seg(0, all)}</div>` : '') +
+      st.ask.map((id, i) => `<div class="row"><span>Attribute ${i + 1}</span>${seg(id, m.attrPick[id])}</div>`).join('');
+    const left = st.ask.filter(id => !m.attrPick[id]).length;
+    const go = el.querySelector('.go');
+    go.textContent = left ? `Choose ${left} more` : 'Done';
+    go.disabled = !!left;
+    el.hidden = false; document.body.classList.add('ask-open');
+  }
+  function pickAttr(ids, k) {
+    const m = st.models.passive;
+    for (const id of ids) m.attrPick[id] = k;
+    st.lastPick = k; after(); renderAsk();
+  }
+  function closeAsk() { st.ask = null; $('#attrSheet').hidden = true; document.body.classList.remove('ask-open'); }
 
   function lastPick() {
     if (st.lastPick) return st.lastPick;
@@ -193,7 +228,7 @@
   function tap(n, type, sx, sy) {
     if (type === 'mouse') {
       if (!n) return;
-      act(n);
+      act(n, 'mouse');
       hover(n, sx, sy);
       return;
     }
@@ -238,8 +273,16 @@
     $('#pts').innerHTML = (m.kind === 'passive' ? `<span class="pt"><em class="l">Level</em><em class="s">Lv</em> <b>${m.level}</b></span>` : '') + chips.join('');
     const ro = document.querySelectorAll('#panelBody .ro');
     if (m.kind === 'passive' && ro.length === 2) { ro[0].textContent = m.level; ro[1].innerHTML = attrLine(m); }
-    $('#ascBtn').hidden = !(m.kind === 'passive' && m.asc);
+    buildLabel();
     st.view.draw();
+  }
+
+  // header button + panel title: "Class - Ascendancy" (the class alone before an ascendancy is chosen)
+  function buildLabel() {
+    const m = st.models.passive, a = m.asc && m.cls && m.cls.asc.find(x => x.id === m.asc);
+    const t = m.cls ? m.cls.name + (a ? ' - ' + a.name : '') : 'Choose class';
+    $('#buildBtn').textContent = t;
+    $('#panel .phead b').textContent = st.tree === 'atlas' ? 'Atlas' : t;
   }
 
   // ---- build panel
@@ -254,7 +297,6 @@
         <div class="row"><span>Attributes (class + passives + items)</span><b class="ro">${attrLine(m)}</b></div>
         <label class="chk"><input id="fQ" type="checkbox"${m.quests ? ' checked' : ''}> Count campaign quest points</label>
         <div class="row"><span>Spend points on</span><div class="seg" id="fSet">${['Main tree', 'Set I', 'Set II'].map((t, i) => `<button data-set="${i}"${st.set === i ? ' class="on"' : ''}>${t}</button>`).join('')}</div></div>
-        <label>Find passives <input id="fFind" type="search" placeholder="Name or stat" value="${esc(st.find || '')}"></label>
         <button id="fReset" class="btn danger wide">Reset passive tree</button>`;
       $('#fCls').onchange = e => { m.setClass(e.target.value); after(true); };
       $('#fAsc').onchange = e => { m.setAsc(e.target.value || null); after(true); };
@@ -263,11 +305,9 @@
     } else {
       const pools = m.pools();
       p.innerHTML = pools.map(pl => `<label>${esc(poolLabel(pl))} point limit <input data-cap="${pl}" type="number" min="0" inputmode="numeric" placeholder="No limit" value="${m.caps[pl] ?? ''}"></label>`).join('') +
-        `<label>Find passives <input id="fFind" type="search" placeholder="Name or stat" value="${esc(st.find || '')}"></label>
-        <button id="fReset" class="btn danger wide">Reset atlas tree</button>`;
+        `<button id="fReset" class="btn danger wide">Reset atlas tree</button>`;
       p.querySelectorAll('[data-cap]').forEach(i => { i.onchange = e => { const v = e.target.value; m.caps[i.dataset.cap] = v === '' ? null : Math.max(0, +v); after(); }; });
     }
-    $('#fFind').oninput = e => find(e.target.value);
     $('#fReset').onclick = () => { m.reset(); after(); toast('Tree reset'); };
   }
   function attrLine(m) {
@@ -276,23 +316,27 @@
   }
   function after(rebuild) { save(); points(); if (rebuild) panel(); if (st.sel) card(); st.view.draw(); }
 
+  // find bar (TRE-10): every passive whose name or tooltip text (stats, flavour, quest, unlock lines) holds the words
   function find(q) {
     st.find = q;
-    const m = model(); q = q.trim().toLowerCase();
-    if (q.length < 2) { st.view.match = null; st.view.draw(); return; }
+    const m = model(), cnt = $('#findBar .cnt'); q = q.trim().toLowerCase();
+    if ($('#fFind').value !== st.find) $('#fFind').value = st.find;
+    if (q.length < 2) { st.view.match = null; cnt.textContent = ''; st.view.draw(); return; }
     const hit = new Set();
     for (const n of m.nodes.values()) {
-      if (n.a && n.a !== m.asc) continue;
-      if ((n.n || '').toLowerCase().includes(q) || (n.s || []).some(l => KW.plain(l).toLowerCase().includes(q))) hit.add(n.id);
+      if ((n.a && n.a !== m.ascNodes) || n.k === 'root' || n.k === 'ascStart') continue;
+      const text = [n.n || '', ...(n.s || []).map(KW.plain), n.ft || '', ...(n.q || []), ...(n.uln || [])].join('\n').toLowerCase();
+      if (text.includes(q)) hit.add(n.id);
     }
-    st.view.match = hit; st.view.draw();
+    st.view.match = hit; cnt.textContent = hit.size ? `${hit.size} found` : 'None found'; st.view.draw();
   }
 
   function switchTree(t) {
     st.screen = t;
     const sk = t === 'skills', eq = t === 'equip', other = sk || eq;
     st.tree = other ? 'passive' : t;
-    st.sel = null; $('#card').hidden = true; $('#tip').hidden = true; KW.hide();
+    st.sel = null; $('#card').hidden = true; $('#tip').hidden = true; KW.hide(); closeAsk();
+    document.body.classList.remove('tip-open', 'card-open');
     document.querySelectorAll('.tabs [data-tree]').forEach(b => b.classList.toggle('on', b.dataset.tree === t));
     document.body.dataset.tree = t;
     $('#skills').hidden = !sk; $('#equip').hidden = !eq; $('#stage').hidden = other;
@@ -307,7 +351,6 @@
     st.view.preview = null; st.view.selected = null;
     st.view.setModel(model());
     if (st.cam) { const [x, y, z] = st.cam; Object.assign(st.view, { wx: x, wy: y, z, fitted: true }); st.cam = null; st.view.draw(); }
-    if (st.openAsc && model().asc) { st.view.focusAsc(); st.openAsc = false; }
     if (st.focus && model().nodes.has(st.focus)) { // #n=<node id>: centre on a node and open its card
       const n = model().nodes.get(st.focus); st.focus = null;
       st.view.centerOn(n, Math.max(st.view.z, 0.35)); st.sel = n; st.view.selected = n; setTimeout(card, 0);
@@ -321,8 +364,13 @@
     document.querySelectorAll('.tabs [data-tree]').forEach(b => { b.onclick = () => switchTree(b.dataset.tree); });
     $('#buildBtn').onclick = () => { const p = $('#panel'); p.hidden = !p.hidden; $('#buildBtn').classList.toggle('on', !p.hidden); };
     $('#panelClose').onclick = () => { $('#panel').hidden = true; $('#buildBtn').classList.remove('on'); };
-    $('#ascBtn').onclick = () => st.view.focusAsc();
-    $('#fitBtn').onclick = () => st.view.fit();
+    $('#fFind').oninput = e => find(e.target.value);
+    $('#fFind').onkeydown = e => { if (e.key === 'Enter') e.target.blur(); };
+    $('#attrSheet').addEventListener('click', e => {
+      const b = e.target.closest('[data-pick]');
+      if (b) { pickAttr(b.dataset.id ? [+b.dataset.id] : st.ask, b.dataset.pick); return; }
+      if (e.target.closest('.go')) closeAsk();
+    });
     $('#card .go').onclick = () => { if (st.sel) { act(st.sel); card(); } };
     $('#card .x').onclick = () => { st.sel = null; st.view.selected = null; card(); };
     $('#card').addEventListener('click', e => {
@@ -334,6 +382,7 @@
     addEventListener('resize', () => { if (st.screen === 'skills') st.skills.render(); if (st.screen === 'equip') st.equip.render(); });
     addEventListener('keydown', e => {
       if (e.key !== 'Escape') return;
+      if (!$('#attrSheet').hidden) return closeAsk();
       if (!$('#picker').hidden) return st.skills.closePicker();
       if (!$('#gemSheet').hidden) return st.skills.closeSheet();
       st.sel = null; st.view.selected = null; card();

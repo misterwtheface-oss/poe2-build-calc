@@ -92,7 +92,25 @@
           style="${at(x + (n - 1) * 46, 0)};${this.spr(`InventoryPanelWeaponSwap${n}${im.ws === n ? 'Active' : 'Inactive'}`, 46, 39)}"></button>`).join('');
       }
       for (const slot of im.activeSlots()) h += this.slotHTML(slot, L[slot], lvl, attrs, cs);
-      this.el.innerHTML = h + `</div><p class="eq-hint">Tap a slot to add or edit an item</p></div>`;
+      this.el.innerHTML = h + `</div><p class="eq-hint">Tap a slot to add or edit an item</p>${this.sheetHTML()}</div>`;
+    }
+    // character sheet under the doll (STA-1): the game's panel values, then summed increases
+    sheetHTML() {
+      const c = this.ctx.sheet();
+      if (!c) return '';
+      const n = v => v.toLocaleString('en-US'), pct = v => `${v > 0 ? '+' : ''}${v}%`;
+      const row = (t, v, cls = '', sub = '') => `<div class="cs-row"><span>${t}</span><b class="${cls}">${v}${sub ? ` <i>${sub}</i>` : ''}</b></div>`;
+      const grp = (t, rows) => rows.length ? `<section class="cs-grp"><h3>${t}</h3>${rows.join('')}</section>` : '';
+      const RES = { fire: 'Fire', cold: 'Cold', lightning: 'Lightning', chaos: 'Chaos' };
+      const [s, d, i] = c.attrs;
+      return `<div class="cs">${grp('Attributes', [row('Strength', s), row('Dexterity', d), row('Intelligence', i)])}
+        ${grp('Resources', [row('Life', n(c.life)), row('Mana', n(c.mana)), row('Energy shield', n(c.es)), row('Spirit', n(c.spirit))])}
+        ${grp('Defences', [row('Armour', n(c.armour)), row('Evasion', n(c.evasion)),
+          ...c.res.map(r => row(`${RES[r.e]} resistance`, `${r.v}%`, r.v < 0 ? 'bad' : '', `max ${r.max}%`)),
+          ...(c.block ? [row('Block chance', `${c.block}%`, '', `max ${c.blockMax}%`)] : [])])}
+        ${grp('Recovery', [row('Life regeneration', `${c.lifeRegen.toFixed(1)}/s`), row('Mana regeneration', `${c.manaRegen.toFixed(1)}/s`)])}
+        ${grp('Other', [row('Movement speed', pct(c.move), c.move < 0 ? 'bad' : ''), row('Accuracy', n(c.accuracy)), row('Ailment threshold', n(c.ailment))])}
+        ${grp('Increases', c.inc.map(([t, v]) => row(t, pct(v), v < 0 ? 'bad' : '')))}</div>`;
     }
     slotHTML(slot, [x, y, w, hh], lvl, attrs, charmSlots) {
       const it = this.im.items[slot];

@@ -135,7 +135,7 @@
     }
 
     // ---- Spirit (D-040; extract 35_life_mana_es_w2 spirit + spirit_reservation). S = {stat: value} over allocated nodes
-    // and equipped items (ItemModel.spiritStats -> TreeModel.spiritStats)
+    // and equipped items (ItemModel.statSums -> TreeModel.statSums)
     spiritTotal(S) {
       if (S.keystone_darkness) return 0;
       const base = (S.base_spirit || 0) + (S.base_spirit_from_equipment || 0);

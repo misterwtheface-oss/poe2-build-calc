@@ -145,6 +145,29 @@ const arcs = P.edges.filter(e => e.length === 5).length;
 ok(arcs > 1142, `same-orbit links drawn as arcs (${arcs} curved)`);
 ok(o.planAllocate(byName('Path of the Renegade').id).reason === 'locked', 'Path of the Renegade needs its three unlocks');
 
+// a variant ascendancy with no passives of its own uses its base ascendancy's (Abyssal Lich -> Lich)
+{
+  const v = new TreeModel(P, 'passive');
+  v.load({ cls: 'Witch', asc: 'Witch3b', alloc: [] });
+  const lich = [...v.nodes.values()].find(n => n.a === 'Witch3' && v.nodes.get(v.ascStart.get('Witch3')).adj.includes(n.id));
+  ok(v.asc === 'Witch3b' && v.ascNodes === 'Witch3' && v.alloc.has(v.ascStart.get('Witch3')), 'Abyssal Lich starts on the Lich passives');
+  ok(lich && v.planAllocate(lich.id).ok, 'Abyssal Lich allocates a Lich passive');
+}
+
+// character sheet (STA-1, js/sheet.js): client formulas, worked examples from the extract
+{
+  const Sheet = require('../js/sheet.js');
+  const w = Sheet.compute(1, [15, 7, 7], {}, null);
+  ok(w.life === 58 && w.mana === 48, `level 1 Warrior: life 16 + 12 + 2 x 15 = ${w.life}, mana 30 + 4 + 2 x 7 = ${w.mana}`);
+  ok(w.evasion === 7 && w.accuracy === 42 && w.ailment === 29, `base evasion 7 (${w.evasion}), accuracy 6 x Dex at level 1 (${w.accuracy}), ailment = life / 2 (${w.ailment})`);
+  const r = Sheet.compute(90, [100, 50, 60], { 'maximum_life_+%': 20, base_maximum_life: 50, 'base_resist_all_elements_%': 90, 'additional_maximum_all_resistances_%': 20, 'base_chaos_damage_resistance_%': -10 }, null);
+  ok(r.life === R20(16 + 50 + 90 * 12 + 200), `life x 1.2 = ${r.life}`);
+  ok(r.res[0].v === 90 && r.res[0].max === 90 && r.res[3].v === -10, `resistances capped at 90 (fire ${r.res[0].v}), chaos not raised by elemental-only stats (${r.res[3].v})`);
+  const pv = new TreeModel(P, 'passive'); pv.setClass('Warrior');
+  ok(Object.keys(pv.statSums()).length === 0 && [...pv.nodes.values()].filter(n => n.sv && n.sv['maximum_life_+%']).length > 10, 'passives carry sheet stats; nothing summed before allocation');
+}
+function R20(x) { return Math.round(x * 1.2); }
+
 // ---- skill gems (GEM-2..5, GEM-8; js/gems.js)
 {
   const { GemModel, evalExpr } = require('../js/gems.js');

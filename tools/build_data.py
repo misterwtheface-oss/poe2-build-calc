@@ -35,11 +35,53 @@ ORBIT_RADII = [0, 82, 164, 334, 488, 657, 839, 250, 1076, 1320]
 EXE_RADII_OFFSET = 0x3b6c020
 SPECIAL_ARC = 2147483647
 FORCE = '--force' in sys.argv
-# Spirit total / reservation stats shipped as numbers on passive nodes ('sx'; extract 35_life_mana_es_w2 spirit,
-# spirit_reservation; js/gems.js spirit())
+# Stats shipped as numbers on passive nodes ('sv'), summed by TreeModel.statSums: Spirit total / reservation (extract
+# 35_life_mana_es_w2 spirit, spirit_reservation; js/gems.js spirit()) and the character sheet (STA-1, js/sheet.js)
 SPIRIT_STATS = {'base_spirit', 'spirit_+%', 'base_spirit_reservation_efficiency_+%', 'keystone_lord_of_the_wilds',
                 'keystone_darkness', 'tactician_spirit_reservation_+%_final_for_permanent_buffs',
                 *(f'reservation_efficiency_+%_of_{k}_skills' for k in ('herald', 'minion', 'meta', 'companion', 'non_minion'))}
+
+
+_E = ('fire', 'cold', 'lightning')
+SHEET_STATS = {
+    # life / mana / energy shield (extract 35_life_mana_es_w2; Calc_MaximumLife 0x142658620, 0x142659810, 0x14265c740, 0x14265d410)
+    'base_maximum_life', 'maximum_life_+%', 'maximum_life_mana_and_energy_shield_+%', 'maximum_life_+%_and_fire_resistance_-%',
+    'keystone_giants_blood', 'strength_inherently_grants_accuracy_instead_of_life', 'gemling_double_basic_attribute_bonuses',
+    'maximum_life_per_10_levels', 'X_life_per_4_dexterity', 'maximum_life_per_10_dexterity', 'x_to_maximum_life_per_2_intelligence',
+    'maximum_life_per_10_intelligence', 'maximum_life_is_one', 'titan_maximum_life_+%_final',
+    'maximum_life_+%_final_from_keystone_kulemaks_sovereignty', 'oracle_maximum_life_+%_final', 'vivisection_maximum_life_+%_final',
+    'only_maximum_life_+%_final_not_affecting_thresholds',
+    'base_maximum_mana', 'maximum_mana_+%', 'maximum_mana_+%_and_cold_resistance_-%', 'X_mana_per_4_strength',
+    'dexterity_inherently_grants_mana_instead_of_accuracy', 'intelligence_inherently_grants_life_instead_of_mana',
+    'infernal_flame_instead_of_mana_at_%_ratio',
+    'base_maximum_energy_shield', 'maximum_energy_shield_+%', 'global_armour_evasion_energy_shield_+%',
+    'maximum_energy_shield_+%_and_lightning_resistance_-%', 'base_total_maximum_energy_shield_+', 'maximum_energy_shield_is_zero',
+    # armour / evasion (0x14273bcc0, 0x1427409a0)
+    'base_evasion_rating', 'evasion_rating_+%', 'evasion_and_physical_damage_reduction_rating_+%', 'armour_and_evasion_rating_+',
+    'base_total_evasion_+', 'evasion_rating_is_zero', 'base_physical_damage_reduction_rating', 'physical_damage_reduction_rating_+%',
+    'base_total_armour_+',
+    # resistances (extract 34_resist_mitigation_w2; 0x142733f50, 0x142733810, 0x142732ad0, 0x1427372c0)
+    'elemental_damage_resistance_+%', 'base_resist_all_elements_%', 'resist_all_%', 'additional_maximum_all_resistances_%',
+    'additional_maximum_all_elemental_resistances_%', 'keystone_prismatic_bulwark', 'keystone_divine_flesh',
+    'base_chaos_damage_resistance_%', 'chaos_damage_resistance_+%', 'base_maximum_chaos_damage_resistance_%',
+    'fire_and_cold_damage_resistance_%', 'fire_and_lightning_damage_resistance_%', 'cold_and_lightning_damage_resistance_%',
+    'fire_and_chaos_damage_resistance_%', 'cold_and_chaos_damage_resistance_%', 'lightning_and_chaos_damage_resistance_%',
+    *(f'base_{e}_damage_resistance_%' for e in _E), *(f'{e}_damage_resistance_+%' for e in _E),
+    *(f'base_maximum_{e}_damage_resistance_%' for e in _E),
+    # block (0x14264fa50), regeneration (0x142665df0, 0x1426696e0), movement (0x142656230), accuracy (0x14271ec40), ailment (0x142657690)
+    'additional_block_%', 'shield_block_%', 'block_chance_+%', 'additional_maximum_block_%', 'keystone_versatile_combatant',
+    'base_life_regeneration_rate_per_minute', 'life_regeneration_rate_per_minute_%', 'life_regeneration_rate_+%',
+    'life_and_mana_regeneration_rate_+%', 'base_mana_regeneration_rate_per_minute', 'mana_regeneration_rate_per_minute_%',
+    'mana_regeneration_rate_+%', 'keystone_kurgals_ambition', 'base_movement_velocity_+%', 'accuracy_rating', 'accuracy_rating_+%',
+    'ailment_threshold_+', 'ailment_threshold_+%',
+    # summed increases shown as they are (crit / speed chains not decoded; extract 32_crit_w2, 39_speed_w2)
+    'damage_+%', 'spell_damage_+%', 'attack_damage_+%', 'physical_damage_+%', 'elemental_damage_+%', 'fire_damage_+%',
+    'cold_damage_+%', 'lightning_damage_+%', 'chaos_damage_+%', 'melee_damage_+%', 'projectile_damage_+%', 'area_damage_+%',
+    'minion_damage_+%', 'damage_over_time_+%', 'critical_strike_chance_+%', 'spell_critical_strike_chance_+%',
+    'attack_critical_strike_chance_+%', 'base_critical_strike_multiplier_+', 'attack_speed_+%', 'base_cast_speed_+%',
+    'attack_and_cast_speed_+%',
+}
+NODE_STATS = SPIRIT_STATS | SHEET_STATS
 
 
 def table(name):
@@ -336,7 +378,10 @@ def build_tree(kind, psg, P, stat_text, sh, icons, frames_needed):
                 if sid == key:
                     for j in idx:
                         ap[j] += v
-        sx = {sid: v for sid, v in stats if sid in SPIRIT_STATS}
+        sv = {}
+        for sid, v in stats:
+            if sid in NODE_STATS:
+                sv[sid] = sv.get(sid, 0) + v
         icon = r['Icon_DDSFile']
         ik = None
         qs = quest.get(r['_index'])
@@ -375,8 +420,8 @@ def build_tree(kind, psg, P, stat_text, sh, icons, frames_needed):
             e['at'] = at
         if any(ap):
             e['ap'] = ap
-        if sx:
-            e['sx'] = sx
+        if sv:
+            e['sv'] = sv
         if r['GrantedSkill'] is not None and kind == 'passive':
             e['gs'] = r['GrantedSkill']
         if r['IsMultipleChoiceOption']:
@@ -518,8 +563,15 @@ def main():
         classes.append({'name': c['Name'], 'root': root, 'str': c['BaseStrength'], 'dex': c['BaseDexterity'],
                         'int': c['BaseIntelligence'], 'art': c['PassiveTreeImage'], 'startBg': c['SkillTreeBackground'],
                         'asc': [{'id': a['Id'], 'name': a['Name'], 'r': a['TreeRegionVector'], 'ang': a['TreeRegionAngle'],
-                                 'art': a['PassiveTreeImage'], 'flavour': a['FlavourText']} for a in mine]})
+                                 'art': a['PassiveTreeImage'], 'flavour': a['FlavourText'],
+                                 # a variant ascendancy (Abyssal Lich) has no passives of its own: it uses its
+                                 # BaseAscendancy's (Ascendancy.BaseAscendancy; PassiveSkills rows point at the base)
+                                 **({'nodes': A[a['BaseAscendancy']]['Id']} if a['BaseAscendancy'] is not None else {})}
+                                for a in mine]})
     out['passive']['classes'] = classes
+    stat_ids = {r['Id'] for r in table('Stats')}
+    for sid in sorted(NODE_STATS - stat_ids):
+        sh.errors.append(f'node stat id not in Stats: {sid}')
     # quest point rewards (DQ-1: column meanings from the community schema, provisional)
     QSR, QF = table('QuestStaticRewards'), table('QuestFlags')
     live = [q for q in QSR if 'Test' not in QF[q['QuestFlag']]['Id']]

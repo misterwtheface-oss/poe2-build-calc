@@ -251,15 +251,31 @@
       }
       return { flat, pct };
     }
-    // Spirit stats of equipped items (active weapon set): the base's Spirit counts as base_spirit_from_equipment
-    spiritStats() {
+    // global stats of equipped items (active weapon set): every non-local stat summed, the base's Spirit as
+    // base_spirit_from_equipment (Spirit, GEM-14; character sheet, STA-1)
+    statSums() {
       const out = {};
       const add = (k, v) => { if (v) out[k] = (out[k] || 0) + v; };
       for (const s of this.activeSlots()) {
         const it = this.items[s];
         if (!it) continue;
         add('base_spirit_from_equipment', this.props(it).spirit || 0);
-        for (const [st, v] of this.stats(it)) if (st === 'base_spirit_from_equipment' || st === 'base_spirit' || st === 'spirit_+%') add(st, v);
+        for (const [st, v] of this.stats(it)) if (!st.startsWith('local_')) add(st, v);
+      }
+      return out;
+    }
+    // what the items' own properties give the character sheet (STA-1): armour / evasion / energy shield of every equipped
+    // piece (joins the global % as the game's base_<slot>_* stats: provisional, DQ-24), the shield's block, the body
+    // armour's movement penalty, the main-hand weapon's accuracy
+    sheetProps() {
+      const out = { armour: 0, evasion: 0, es: 0, block: 0, move: 0, acc: 0 };
+      for (const s of this.activeSlots()) {
+        const it = this.items[s];
+        if (!it) continue;
+        const p = this.props(it), S = this.sum(it);
+        out.armour += p.armour || 0; out.evasion += p.evasion || 0; out.es += p.es || 0; out.move += p.move || 0;
+        if (p.block) out.block += p.block + (S['local_additional_block_chance_%'] || 0);
+        if (s.startsWith('Weapon')) out.acc += S.local_accuracy_rating || 0;
       }
       return out;
     }

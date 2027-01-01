@@ -18,7 +18,7 @@
     get txt() { return this.gm.data.txt; }
     level() { return this.ctx.tree().level; }
     attrs() { return this.ctx.tree().attributes(this.gm.data.attrOpt, this.ctx.itemAttrs && this.ctx.itemAttrs()); }
-    spiritS() { return this.ctx.tree().spiritStats(this.ctx.itemSpirit && this.ctx.itemSpirit()); }
+    spiritS() { return this.ctx.tree().statSums(this.ctx.itemSpirit && this.ctx.itemSpirit()); }
 
     // ---- art: three sheets, loaded on the first visit (their natural size is needed for the background maths)
     load() { return this.loading || (this.loading = this.loadSheets()); }

@@ -46,7 +46,7 @@
     passable(n, ctx) {
       if (n.anoint || this.locked(n)) return false;
       if (this.kind === 'atlas') return (n.st == null ? 'atlas' : 'st' + n.st) === ctx.pool;
-      if (ctx.pool === 'asc') return n.a === this.asc;
+      if (ctx.pool === 'asc') return n.a === this.ascNodes;
       if (n.a) return false;
       if (n.k === 'root') return n.id === this.classRoot();
       const s = this.alloc.get(n.id);
@@ -115,10 +115,10 @@
       const round = f => (f >= 0 ? Math.trunc(f + 0.5) : Math.trunc(f - 0.5));
       return flat.map((f, j) => Math.max(0, round(Math.fround(Math.fround((100 + pct[j]) * f) / 100))));
     }
-    // Spirit stats of allocated nodes (node sx, build_data SPIRIT_STATS) added onto extra {stat: value}
-    spiritStats(extra) {
+    // summed stats of allocated nodes (node sv: build_data SPIRIT_STATS + SHEET_STATS) added onto extra {stat: value}
+    statSums(extra) {
       const out = Object.assign({}, extra || {});
-      for (const id of this.alloc.keys()) { const sx = this.nodes.get(id).sx; if (sx) for (const k in sx) out[k] = (out[k] || 0) + sx[k]; }
+      for (const id of this.alloc.keys()) { const sv = this.nodes.get(id).sv; if (sv) for (const k in sv) out[k] = (out[k] || 0) + sv[k]; }
       return out;
     }
     unpicked() { let c = 0; for (const id of this.alloc.keys()) if (this.nodes.get(id).attr && !this.attrPick[id]) c++; return c; }
@@ -130,10 +130,15 @@
       this.cls = c; this.asc = null; this.alloc.clear();
       if (c) this.alloc.set(c.root, 0);
     }
+    // the passives of the chosen ascendancy: its own, or its base ascendancy's for a variant (Abyssal Lich -> Lich)
+    get ascNodes() {
+      const a = this.asc && this.cls && this.cls.asc.find(x => x.id === this.asc);
+      return a ? a.nodes || a.id : null;
+    }
     setAsc(id) {
       for (const nid of [...this.alloc.keys()]) if (this.nodes.get(nid).a) this.alloc.delete(nid);
       this.asc = id && this.cls && this.cls.asc.some(a => a.id === id) ? id : null;
-      if (this.asc) this.alloc.set(this.ascStart.get(this.asc), 0);
+      if (this.asc) this.alloc.set(this.ascStart.get(this.ascNodes), 0);
       if (this.cls) this.prune(); // nodes unlocked by the old ascendancy (Oracle) go with it
     }
 
@@ -191,7 +196,7 @@
       if (this.locked(t)) return 'locked';
       if (this.kind === 'passive') {
         if (!this.cls) return 'class';
-        if (t.a && t.a !== this.asc) return 'asc';
+        if (t.a && t.a !== this.ascNodes) return 'asc';
         if (t.k === 'root') return 'start';
       }
       return 'unreachable';
@@ -250,7 +255,7 @@
           }
         }
       }
-      if (this.asc) walk(this.ascStart.get(this.asc), id => this.nodes.get(id).a === this.asc);
+      if (this.asc) walk(this.ascStart.get(this.ascNodes), id => this.nodes.get(id).a === this.ascNodes);
       for (const id of alloc.keys()) if (this.isBonus(this.nodes.get(id))) keep.add(id);
       return keep;
     }

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-v="?v=183f5185">
+<html lang="en" data-v="?v=351b449e">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -8,7 +8,7 @@
 <link rel="icon" type="image/png" href="assets/app/icon-192.png?v=58db23d0">
 <link rel="apple-touch-icon" href="assets/app/apple-touch-icon.png?v=f4b15f57">
 <link rel="manifest" href="manifest.webmanifest?v=8d41c5f4">
-<link rel="stylesheet" href="app.css?v=d0d31187">
+<link rel="stylesheet" href="app.css?v=c2144838">
 </head>
 <body data-tree="passive">
 <header class="bar">
@@ -17,10 +17,7 @@
 </header>
 <main id="stage">
   <canvas id="tree" aria-label="Passive tree"></canvas>
-  <div class="float">
-    <button id="ascBtn" class="btn" hidden>Zoom to ascendancy</button>
-    <button id="fitBtn" class="btn" aria-label="Show whole tree">Show all</button>
-  </div>
+  <div id="findBar"><input id="fFind" type="search" placeholder="Find in passives" aria-label="Find in passive names and text" enterkeyhint="search"><span class="cnt"></span></div>
 </main>
 <main id="skills" hidden></main>
 <main id="equip" hidden></main>
@@ -37,6 +34,11 @@
   <div class="phead"><b>Build</b><button id="panelClose" class="btn" aria-label="Close">Close</button></div>
   <div id="panelBody"></div>
 </aside>
+<section id="attrSheet" hidden>
+  <div class="phead"><b>Choose attributes</b></div>
+  <div class="body"></div>
+  <button class="go btn wide"></button>
+</section>
 <section id="card" hidden>
   <button class="x btn" aria-label="Close">Close</button>
   <div class="body tipbox"></div>
@@ -48,13 +50,14 @@
 <div id="tip" class="tipbox" hidden></div>
 <div id="toast" hidden></div>
 <script src="js/keywords.js?v=868ebad6"></script>
-<script src="js/tree.js?v=9ee855e6"></script>
-<script src="js/gems.js?v=264829f8"></script>
-<script src="js/items.js?v=15c2a10f"></script>
-<script src="js/equip.js?v=65625009"></script>
-<script src="js/skills.js?v=078614dd"></script>
-<script src="js/view.js?v=a62bb1b4"></script>
-<script src="js/app.js?v=981ede59"></script>
+<script src="js/tree.js?v=4bc404b1"></script>
+<script src="js/gems.js?v=05c9c4d2"></script>
+<script src="js/items.js?v=4c38daa2"></script>
+<script src="js/sheet.js?v=49e0a331"></script>
+<script src="js/equip.js?v=4a83a773"></script>
+<script src="js/skills.js?v=8c45ccf1"></script>
+<script src="js/view.js?v=91b02ccb"></script>
+<script src="js/app.js?v=5c2554cb"></script>
 <script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "b5abb0125b524ee8a96efbe9899114a4"}'></script>
 <script>
 if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
