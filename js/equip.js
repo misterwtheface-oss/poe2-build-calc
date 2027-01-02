@@ -275,11 +275,8 @@
         this.sk.attrSpec(rows, r => r.rq || D.bases[r.row.slice(1)].rq || [0, 0, 0]),
         { tog: 'Uniques only', test: r => !!r.u }];
       if (classes.size < 2) filters.shift();
-      this.sk.picker(`Choose ${SLOT_NAME[slot].toLowerCase()}`, rows, key => {
-        const why = key[0] === 'u' ? im.equip(slot, D.uniques[key.slice(1)].b, key.slice(1)) : im.equip(slot, +key.slice(1));
-        if (why) return this.ctx.toast(why);
-        this.sk.closePicker(); this.changed(); this.openItem(slot);
-      }, filters);
+      const put = key => key[0] === 'u' ? im.equip(slot, D.uniques[key.slice(1)].b, key.slice(1)) : im.equip(slot, +key.slice(1));
+      this.sk.picker(`Choose ${SLOT_NAME[slot].toLowerCase()}`, rows, key => this.preview(slot, () => put(key), 'Equip item'), filters);
     },
     baseSummary(b) {
       if (b.wp) return ` · ${b.wp[0]}-${b.wp[1]} physical · ${(1000 / b.wp[3]).toFixed(2)}/s`;
@@ -301,11 +298,7 @@
         const m = im.mod(r), ts = im.tiers(slot, r), t = ts.indexOf(r) + 1;
         return { row: r, n: KW.plain((m.rg || m.hi || [m.id]).join(' / ')), c: '', sub: `${m.n ? m.n + ' · ' : ''}T${t} of ${ts.length} · level ${m.lv}`, why: im.refuseMod(it, r), ico: '' };
       }).sort((a, b) => !!a.why - !!b.why || a.n.localeCompare(b.n));
-      this.sk.picker(g === 1 ? 'Add prefix' : 'Add suffix', rows, r => {
-        const why = im.addMod(slot, r, 1);
-        if (why) return this.ctx.toast(why);
-        this.sk.closePicker(); this.changed(); this.openItem(slot);
-      }, [['', 'All']]);
+      this.sk.picker(g === 1 ? 'Add prefix' : 'Add suffix', rows, r => this.preview(slot, () => im.addMod(slot, r, 1), g === 1 ? 'Add prefix' : 'Add suffix'), [['', 'All']]);
     },
     pickAug(slot, k) {
       const im = this.im, it = im.items[slot], lvl = this.ctx.level(), kinds = new Set();
@@ -319,11 +312,16 @@
       rows.sort((a, b) => a.c.localeCompare(b.c) || a.lv - b.lv || a.n.localeCompare(b.n));
       const cur = it.aug[k];
       if (cur != null) rows.unshift({ row: 'none', n: 'Empty socket', c: '', sub: 'Remove the augment', ico: '' });
-      this.sk.picker(`Augment socket ${k + 1}`, rows, r => {
-        const why = im.setAug(slot, k, r === 'none' ? null : r);
+      this.sk.picker(`Augment socket ${k + 1}`, rows, r => this.preview(slot, () => im.setAug(slot, k, r === 'none' ? null : r), r === 'none' ? 'Empty socket' : 'Socket augment'),
+        [['', 'All augments'], ...[...kinds].sort().map(x => [x, x])]);
+    },
+    // PRV-1: the item as it would be (tooltip + what changes) over the list; the button applies it and opens the item
+    preview(slot, apply, label) {
+      this.sk.preview(this.ctx.trial(apply, () => this.tipHTML(slot)), '', label, () => {
+        const why = apply();
         if (why) return this.ctx.toast(why);
         this.sk.closePicker(); this.changed(); this.openItem(slot);
-      }, [['', 'All augments'], ...[...kinds].sort().map(x => [x, x])]);
+      });
     },
   });
 

@@ -331,6 +331,17 @@
       }
     },
     closePicker() { this.pickEl.hidden = true; document.body.classList.remove('pick-open'); },
+    // pick preview (PRV-1, shared with the Equipment screen): a tapped row opens its tooltip over the list with what it
+    // would change (ctx.trial); only the button commits it. fx = ctx.trial(...) result, html = tooltip when not in fx
+    preview(fx, html, label, commit) {
+      if (fx.why) return this.ctx.toast(fx.why);
+      const cls = (x, y, sg) => { const d = parseFloat(y) - parseFloat(x); return !sg || !d ? '' : d * sg > 0 ? ' class="up"' : ' class="bad"'; };
+      const delta = (x, y) => { const d = parseFloat(y) - parseFloat(x); return typeof x === 'number' || /%$/.test(x) ? ` (${d > 0 ? '+' : ''}${d}${/%$/.test(x) ? '%' : ''})` : ''; };
+      const rows = fx.lines.map(([t, x, y, sg]) => `<p><span>${esc(t)}</span><b${cls(x, y, sg)}>${esc(String(x))} → ${esc(String(y))}${delta(x, y)}</b></p>`)
+        .concat(fx.notes.map(n => `<p><span>${esc(n)}</span></p>`));
+      this.sheet((fx.html || html) + `<div class="sk-fx"><p class="sk-fxh">${rows.length ? 'Changes' : 'No change to attributes, defences or Spirit'}</p>${rows.join('')}</div>` +
+        `<div class="sk-btns"><button class="btn go" data-act="ok">${esc(label)}</button></div>`, { ok: () => { this.closeSheet(); commit(); } });
+    },
     // attribute requirement filter, shared by gem and item pickers: attrs(row) -> [str, dex, int] (only > 0 counts)
     attrSpec(rows, attrs) {
       const key = a => ['', 'str', 'dex', 'strdex', 'int', 'intstr', 'dexint', 'strdexint'][(a[0] > 0) | ((a[1] > 0) << 1) | ((a[2] > 0) << 2)] || 'na';
@@ -422,8 +433,11 @@
           return { row: g.row, g, sub: `${(g.t || []).join(', ')} · level ${L}${rs ? ` · ${rs} Spirit` : ''}`, why: rs ? gm.spiritRefuse(lvl, S, 0, rs) : null,
             warn: un.length ? 'Requires ' + un.join(', ') : '' };
         });
-      this.gemPicker('Add skill gem', rows, row => {
-        gm.add(row, this.level(), this.attrs()); this.closePicker(); this.changed();
+      this.gemPicker('Add skill gem', rows, async row => {
+        const g = gm.gem(row), html = await this.tipHTML(row, gm.bestLevel(g, this.level(), this.attrs()));
+        this.preview(this.ctx.trial(() => { gm.add(row, this.level(), this.attrs()); }), html, 'Add skill', () => {
+          gm.add(row, this.level(), this.attrs()); this.closePicker(); this.changed();
+        });
       }, undefined, 'skill');
     },
     pickSupport(i, k) {
@@ -436,10 +450,13 @@
           const why = gm.refuse(i, k, p.row) || (before || p.rs ? gm.spiritRefuse(lvl, S, before, gm.reserve(s, lvl, S, [...others, p.row])) : null);
           return { row: p.row, g: p, sub: (p.t || []).filter(t => t !== 'Support').join(', '), why, warn: un.length ? 'Requires ' + un.join(', ') : '' };
         });
-      this.gemPicker(`Socket a support in ${gm.gem(s.g).n}`, rows, row => {
-        const why = gm.socket(i, k, row);
-        if (why) return this.ctx.toast(why);
-        this.closePicker(); this.changed();
+      this.gemPicker(`Socket a support in ${gm.gem(s.g).n}`, rows, async row => {
+        const html = await this.tipHTML(row, 1);
+        this.preview(this.ctx.trial(() => gm.socket(i, k, row)), html, 'Socket support', () => {
+          const why = gm.socket(i, k, row);
+          if (why) return this.ctx.toast(why);
+          this.closePicker(); this.changed();
+        });
       }, undefined, 'support');
     },
   });

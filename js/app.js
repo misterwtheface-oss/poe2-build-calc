@@ -27,10 +27,10 @@
     st.savedEquip = saved.equip || null;
     if (st.savedEquip && Object.keys(st.savedEquip.items || {}).length) await ensureItems(); // totals + item skills need them
     st.gems.load(saved.skills, st.models.passive, st.items ? st.items.granted() : []);
-    st.skills = new SkillsUI({ gems: st.gems, tree: () => st.models.passive, save, toast, itemAttrs, itemSpirit: () => (st.items ? st.items.statSums() : null), itemName: src => st.equip ? st.equip.itemName(src) : 'an item' });
+    st.skills = new SkillsUI({ gems: st.gems, tree: () => st.models.passive, save, toast, itemAttrs, itemSpirit: () => (st.items ? st.items.statSums() : null), itemName: src => st.equip ? st.equip.itemName(src) : 'an item', trial });
     st.skills.bind($('#skills'), $('#gemSheet'), $('#picker'));
     st.equip = new EquipUI({ items: () => st.items, gems: st.gems, skills: st.skills, level: () => st.models.passive.level,
-      attrs: () => st.models.passive.attributes(st.gems.data.attrOpt, itemAttrs()), toast, sheet,
+      attrs: () => st.models.passive.attributes(st.gems.data.attrOpt, itemAttrs()), toast, sheet, trial,
       changed: () => { st.gems.sync(st.models.passive, st.items.granted()); save(); } });
     st.equip.bind($('#equip'));
     st.tree = saved.tree === 'atlas' ? 'atlas' : 'passive';
@@ -70,6 +70,50 @@
     if (!st.items) return null;
     const m = st.models.passive, S = m.statSums(st.items.statSums()), attrs = m.attributes(st.gems.data.attrOpt, itemAttrs());
     return Object.assign(Sheet.compute(m.level, attrs, S, st.items.sheetProps()), { attrs, spirit: st.gems.spiritTotal(S), inc: Sheet.increases(S) });
+  }
+
+  // pick preview (PRV-1): apply(), read the build, restore it exactly; view() renders while the pick is applied.
+  // -> { why } when the pick is refused, else { html, lines: [[label, before, after, sign]], notes: [text] }
+  function summary() {
+    const m = st.models.passive, lvl = m.level, S = st.skills.spiritS(), attrs = m.attributes(st.gems.data.attrOpt, itemAttrs());
+    const sp = st.gems.spirit(lvl, S), cap = st.gems.status(lvl, attrs), v = [];
+    ['Strength', 'Dexterity', 'Intelligence'].forEach((t, j) => v.push([t, attrs[j], 1]));
+    const sh = sheet();
+    if (sh) {
+      v.push(['Life', sh.life, 1], ['Mana', sh.mana, 1], ['Energy Shield', sh.es, 1], ['Armour', sh.armour, 1], ['Evasion', sh.evasion, 1]);
+      for (const r of sh.res) v.push([`${r.e[0].toUpperCase()}${r.e.slice(1)} resistance`, `${r.v}%`, 1]);
+      v.push(['Block', `${sh.block}%`, 1], ['Movement speed', `${sh.move}%`, 1], ['Accuracy', sh.accuracy, 1]);
+    }
+    v.push(['Spirit', sp.total, 1], ['Spirit reserved', `${sp.used}/${sp.total}`, 0], ['Skills disabled', sp.off.size, -1]);
+    ['Str', 'Dex', 'Int'].forEach((a, j) => v.push([`${a} support capacity`, `${cap.used[j]}/${cap.cap[j]}`, 0]));
+    const skills = st.gems.skills.map(s => st.gems.gem(s.g).n);
+    const items = {};
+    if (st.items) for (const [slot, it] of Object.entries(st.items.items)) items[slot] = [`${it.b}|${it.u || ''}`, st.equip.name(it)];
+    return { v, skills, items };
+  }
+  function trial(apply, view) {
+    const gm = st.gems, im = st.items, keep = { sk: structuredClone(gm.skills), lg: gm.lastGranted, it: im && structuredClone(im.items), ws: im && im.ws };
+    const a = summary();
+    let out;
+    try {
+      const why = apply();
+      if (why) return { why };
+      gm.sync(st.models.passive, im ? im.granted() : []);
+      const b = summary();
+      out = { html: view ? view() : '', lines: [], notes: [] };
+      a.v.forEach(([t, x, sgn], k) => { const y = b.v[k][1]; if (x !== y) out.lines.push([t, x, y, sgn]); });
+      const left = [...b.skills];
+      for (const n of a.skills) { const k = left.indexOf(n); if (k >= 0) left.splice(k, 1); else out.notes.push(`Removes skill: ${n}`); }
+      for (const n of left) out.notes.push(`Adds skill: ${n}`);
+      for (const [slot, [id, n]] of Object.entries(a.items)) {
+        if (!b.items[slot]) out.notes.push(`Unequips ${n}`);
+        else if (b.items[slot][0] !== id) out.notes.push(`Replaces ${n}`);
+      }
+    } finally {
+      gm.skills = keep.sk; gm.lastGranted = keep.lg;
+      if (im) { im.items = keep.it; im.ws = keep.ws; }
+    }
+    return out;
   }
 
   // ---- tooltip header: the game's 3-slice passive headers, cut from the frames sheet once
