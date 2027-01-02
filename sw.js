@@ -4,7 +4,7 @@
   Everything else (the page, assets/* art kept under stable names) is network-first, cached for offline.
   BUILD is stamped by ../tools/app/stamp_cache.py, so each deploy replaces the cache.
 */
-const BUILD = "11266e06";
+const BUILD = "f09d1b5d";
 const SHELL = `poe2bc-${BUILD}`;
 
 self.addEventListener("install", () => self.skipWaiting());

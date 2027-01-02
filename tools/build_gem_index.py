@@ -87,7 +87,7 @@ def build(B):
         t = load(f'gem/{row}.json')
         d = t['lv'][max(t['lv'], key=int)]
         ids = []
-        for _lab, lines in d['b']:
+        for _lab, lines, *_ in d['b']:
             for line in lines:
                 k = NUM.sub('#', B.StatText.clean(line))  # search text: keyword marks dropped
                 if k not in tix:

@@ -152,8 +152,9 @@
       gm.req(g, L).forEach((x, j) => { if (x) req.push([`${x} ${['Str', 'Dex', 'Int'][j]}`, g.k !== 's' && x > attrs[j]]); });
       if (req.length) h += `<p class="req">${esc(this.txt.req)} ${req.map(([s, bad]) => `<span class="${bad ? 'bad' : ''}">${esc(s)}</span>`).join(', ')}</p>`;
       if (t.d) h += `<p class="desc">${link(t.d)}</p>`;
-      for (const [lab, lines] of d.b) {
+      for (const [lab, lines, desc] of d.b) { // desc: a skill shown inside this one (its own command, a triggered skill)
         if (lab) h += `<p class="blk">${esc(lab)}</p>`;
+        if (desc) h += `<p class="desc">${link(desc)}</p>`;
         h += lines.map(l => `<p class="mod">${link(l)}</p>`).join('');
       }
       return h + '</div>';

@@ -110,11 +110,27 @@ def build(B, sh, passive):
     MV = table('MonsterVarieties')
     ge_by_id = {g_['Id']: g_ for g_ in GR}
 
+    # A summon gem's own command (GemEffects.AdditionalGrantedEffects, name=None: Navira's CommandWaterDjinnBubblePlayer) has no
+    # offset stat: index 0 (stat default; the passive-granted commands of one Djinn take 1..3), on the monster whose effect
+    # ids end with the command id's minion part (CommandWaterDjinnBubblePlayer -> WaterBubbleWaterDjinn).
     def command_target(ge, name):
         if ge['ActiveSkill'] is None or not (AS[ge['ActiveSkill']]['Id'] or '').startswith('command_minion'):
             return None
         s = GSS[ge['StatSet']]
         off = dict(zip((ST[i]['Id'] for i in s['ConstantStats']), s['ConstantStatsValues'])).get('command_minion_skill_index_offset')
+        if name is None:
+            mm = re.fullmatch(r'Command(\w+)Player', ge['Id'])
+            if not mm:
+                return None
+            x, off, best = mm.group(1), off or 0, None
+            keys = [x[:k] for k in range(6, len(x)) if x[k].isupper()]
+            for mv in MV:
+                ges = mv['GrantedEffects'] or []
+                if off < len(ges) and GR[ges[off]]['ActiveSkill'] is not None:
+                    k = max((k for k in keys if GR[ges[off]]['Id'].endswith(k)), key=len, default=None)
+                    if k and (best is None or len(k) > best[0]):
+                        best = (len(k), GR[ges[off]])
+            return best and best[1]
         if off is None:
             return None
         for mv in MV:
@@ -144,6 +160,35 @@ def build(B, sh, passive):
             out.append((k, r, lab, lines))
         return out
 
+    # another skill shown inside a gem's tooltip: [label, stat lines, description] (description on its first block only)
+    def sub_blocks(t, L, label):
+        out, d = [], AS[t['ActiveSkill']]['Description']
+        for k, r, lab, lines in effect_lines(t, L):
+            if lab is not None and not lab['Show']:
+                continue
+            if lines or (not out and d):
+                out.append([lab['Text'] if (lab and k) else label, lines])
+        if out and d:
+            out[0].append(B.StatText.keep(d))
+        return out
+
+    # minion skills a gem's text names (MonsterVarieties.GrantedEffects, no gem of their own): after "Trigger(s)" or as a
+    # possessive name ("Ruzhan's Zealotry"); a player skill named there stays out (Poison Spores' text names Toxic Pustule,
+    # its granted effect is Poison Pustule), as do bare names (Dash, Slam)
+    gem_names = {BIT[g_['BaseItemType']]['Name'] for g_ in SG if g_['BaseItemType'] is not None}
+    trig_ge = {}
+    for mv in MV:
+        for i in mv['GrantedEffects'] or []:
+            a_ = GR[i]['ActiveSkill']
+            n_ = AS[a_]['DisplayedName'] if a_ is not None else None
+            if n_ and n_ not in gem_names:
+                trig_ge.setdefault(n_, GR[i])
+
+    def triggered(text):
+        text = re.sub(r'\[(?:[^|\]]*\|)?([^\]]*)\]', r'\1', text)
+        out = [m.group(1) for m in re.finditer(r"[Tt]rigger(?:s|ed)? ([A-Z][\w']*(?: (?:of |the )?[A-Z][\w']*)*)", text)]
+        return out + [n_ for n_ in trig_ge if "'" in n_ and re.search(r'\b' + re.escape(n_) + r'\b', text)]
+
     def tooltip(row, ge, kind, level_range):
         name = BIT[SG[row]['BaseItemType']]['Name']
         sge = command_target(ge, name) or ge  # the effect whose description and stat lines the tooltip shows
@@ -157,9 +202,11 @@ def build(B, sh, passive):
         # extra effects the gem grants (the trap a trap skill throws, a banner's aura, a triggered support's skill): their
         # stat lines follow as blocks under their own name; their description fills an empty one
         extra = [GR[i] for i in (e['AdditionalGrantedEffects'] or []) if GR[i]['ActiveSkill'] is not None]
+        # a summon gem's own command, shown as the commanded skill ("Command: Navira's Embrace")
+        extra = [(x_, command_target(x_, None)) for x_ in extra]
         if 'd' not in tip:
-            for x_ in extra:
-                if AS[x_['ActiveSkill']]['Description']:
+            for x_, t_ in extra:
+                if t_ is None and AS[x_['ActiveSkill']]['Description']:
                     tip['d'] = B.StatText.keep(AS[x_['ActiveSkill']]['Description'])
                     break
         for L in level_range:
@@ -191,11 +238,21 @@ def build(B, sh, passive):
                     continue
                 if lines:
                     blocks.append([lab['Text'] if (lab and k) else '', lines])
-            for x_ in extra:
+            for x_, t_ in extra:
                 xn = AS[x_['ActiveSkill']]['DisplayedName']
+                if t_ is not None:
+                    blocks += sub_blocks(t_, L, xn.replace('{0}', AS[t_['ActiveSkill']]['DisplayedName']).strip())
+                    continue
                 for k, r, lab, lines in effect_lines(x_, L):
                     if lines and not (lab is not None and not lab['Show']):
                         blocks.append([lab['Text'] if (lab and k) else (xn if xn != name else ''), lines])
+            # a skill the gem's text says it triggers ("Triggers Navira's Calming when ..."), when it is no gem of its own
+            # and not shown yet: that ActiveSkill's effect (one a monster lists first: the minion's own copy)
+            shown = {b[0] for b in blocks} | {name}
+            for n_ in triggered(' '.join(l for b in blocks for l in b[1])):
+                if n_ not in shown and n_ in trig_ge:
+                    shown.add(n_)
+                    blocks += sub_blocks(trig_ge[n_], L, n_)
             tip['lv'][L] = {'h': head, 'b': blocks}
         return tip
 
